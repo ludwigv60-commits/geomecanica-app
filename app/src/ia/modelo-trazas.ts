@@ -1,8 +1,9 @@
 // Trazas con red neuronal entrenada (TrazasNet: U-Net con MobileNetV3, ~1 M parámetros, 4 MB).
 // Entrenada con GeoCrack (CC0, Harvard Dataverse doi:10.7910/DVN/E4OXHQ): 12 mil recortes de afloramientos
 // reales con las trazas marcadas por geólogos. La red da, para cada píxel, la probabilidad de ser traza;
-// luego: rectas largas (Hough ponderado con orientación local, ver lineas.ts) → familias. Con el modelo
-// privado entrenado con las fotos del usuario y guiado por los ángulos del mapeo anterior de la labor.
+// luego: rectas largas (Hough ponderado con orientación local, ver lineas.ts) → familias, guiadas por los
+// ángulos del mapeo anterior de la labor. Desde dic-2026 la app trae por defecto el modelo ajustado con las
+// fotos de mapeo del usuario (solo los pesos; las fotos no se publican). Ver ia-entrenamiento/ft_trazas.py.
 // Corre en el celular sin señal (onnxruntime-web). Todo es PROPUESTA: el ingeniero valida.
 import { agrupar, estadisticas, segmentoDe, type ResultadoTrazas } from './trazas';
 import { lineasPrincipales } from './lineas';

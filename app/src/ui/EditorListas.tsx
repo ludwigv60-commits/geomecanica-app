@@ -90,7 +90,8 @@ export function EditorListas({ listas, historialBD = 0, onHistorial, onGuardar, 
   );
 }
 
-/** Modelo de IA de trazas entrenado con las fotos del usuario: se carga desde un archivo y queda solo en el celular. */
+/** La app ya trae la IA de trazas entrenada con las fotos del usuario. Aquí se puede cargar una versión re-entrenada,
+ *  que queda solo en el celular. */
 function ModeloPrivado() {
   const [hay, setHay] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -104,10 +105,10 @@ function ModeloPrivado() {
   return (
     <section className="tarjeta">
       <h3>IA de trazas entrenada con sus fotos</h3>
-      <p className="ayuda">Cargue el archivo trazas_justa.onnx. Queda guardado solo en este celular: no se publica ni se envía a ningún lado.</p>
-      <p>{hay ? 'Usando su modelo privado.' : 'Usando el modelo general de la app.'}</p>
+      <p className="ayuda">La app ya viene con la IA entrenada con sus fotos. Si re-entrena una versión nueva en su laptop, cárguela aquí (.onnx): queda solo en este celular.</p>
+      <p>{hay ? 'Usando el modelo que cargó en este celular.' : 'Usando el modelo que trae la app (entrenado con sus fotos).'}</p>
       <label className="btn mini">🧠 Cargar modelo .onnx<input type="file" hidden onChange={e => { cargar(e.target.files?.[0]); e.target.value = ''; }} /></label>
-      {hay && <button className="btn mini" onClick={async () => { await guardarConfig('modelo:trazas.onnx', undefined); olvidarSesion('trazas.onnx'); setHay(false); setMsg('Volvió al modelo general.'); }}>Quitar modelo privado</button>}
+      {hay && <button className="btn mini" onClick={async () => { await guardarConfig('modelo:trazas.onnx', undefined); olvidarSesion('trazas.onnx'); setHay(false); setMsg('Volvió al modelo que trae la app.'); }}>Volver al modelo de la app</button>}
       {msg && <p className="ayuda">{msg}</p>}
     </section>
   );

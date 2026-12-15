@@ -26,5 +26,18 @@ python3 inferir_justa.py trazas.onnx eval/x 640        # fotos de Justa en /mnt/
 cd ../app && npx vite-node ../ia-entrenamiento/eval-familias.ts eval/x 0.5 && python3 ../ia-entrenamiento/puntuar.py eval/x/res_0.5.json
 ```
 
-## Reentrenar con fotos de Justa
-En la app, el botón **📦 Enviar fotos con trazas para entrenar la IA** genera un zip con la foto, la máscara de trazas y un JSON por cada foto. Hay que poner las imágenes en `extra/img` y las máscaras en `extra/mask` (recortes de 224 px) y ajustar el modelo desde los pesos actuales.
+## Modelo por defecto de la app (desde dic-2026)
+`app/public/modelos/trazas.onnx` es el modelo **ajustado con las fotos de mapeo del usuario** (281 fotos, 4 000 pasos).
+En el repositorio solo están los pesos; las fotos y las líneas de entrenamiento **no se publican** (quedan en
+los archivos privados del proyecto y en la laptop del usuario).
+
+## Reentrenar con fotos propias
+1. `python extraer_mapeos.py <carpeta Registro de mapeos> <salida>`: saca de cada Excel la foto limpia, la máscara de
+   líneas (amarillo = diaclasa, rojo = falla) y un JSON con los datos. Solo lee los Excel; no los modifica.
+2. `python ft_trazas.py cv <salida>/muestras trazas.onnx`: examen honesto (aparta las fotos más antiguas, ~1/5).
+3. `python ft_trazas.py full <salida>/muestras trazas.onnx 4000 trazas_nuevo`: entrena con todas.
+4. `python exportar.py trazas_nuevo.pt trazas_nuevo.onnx` y cargarlo en la app (⚙️ › IA de trazas) o reemplazar
+   `app/public/modelos/trazas.onnx`.
+
+`onnx_a_pt.py` convierte un `.onnx` de vuelta a pesos `.pt` para seguir entrenando (verifica que dé lo mismo que el
+`.onnx`). `probar_modelo.py` dibuja lo que marca la IA sobre una carpeta de fotos.
