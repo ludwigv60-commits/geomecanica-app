@@ -126,6 +126,7 @@ export function escena3d(r: Reporte, rmr: RmrZonas, opc: { tramos?: number } = {
   const L = Math.min(12, Math.max(0.8, r.avance ?? 3)), Lant = 0; // solo el avance del reporte: sin labor anterior hacia el fondo
   const real = a0.real, nor = a0.nor;
   const mallas: Malla3[] = [], lineas: Linea3[] = [], rotulos: Rotulo3[] = [];
+  const guia = (capa: Linea3['capa'], a: V3, b: V3, color: string) => { lineas.push({ capa, pts: [a, b], color, ancho: 1, opac: 0.7 }); };
   const P3 = (p: P, z: number, haciaDentro = 0, i = -1): V3 => (i >= 0 ? [p[0] - nor[i]![0] * haciaDentro, p[1] - nor[i]![1] * haciaDentro, z] : [p[0], p[1], z]);
   const tri = (pos: number[], a: V3, b: V3, c: V3) => pos.push(...a, ...b, ...c);
   const v = rmrTotal(r.rmr.CORONA, r.ajuste.CORONA), tipo = v != null ? tipoRoca(v) : r.tipoGeologo ?? null;
@@ -171,7 +172,7 @@ export function escena3d(r: Reporte, rmr: RmrZonas, opc: { tramos?: number } = {
     for (let i = 0; i + 1 < lim.length; i++) { const p = lim[i]!, q = lim[i + 1]!; tri(pos, P3(p, 0), P3(q, 0), P3(q, L)); tri(pos, P3(p, 0), P3(q, L), P3(p, L)); }
     mallas.push({ id: 'influencia', capa: 'influencia', pos, color: cRoca, opac: 0.1 }); // roca alrededor, del color de su tipo
     const tope = lim.reduce((m, p) => (p[1] > m[1] ? p : m), lim[0]!);
-    if (a0.zi) rotulos.push({ capa: 'influencia', p: [tope[0], tope[1] + 0.35, L * 0.5], s: `Zona de influencia ${Math.round(a0.zi.pct * 100)} % (${a0.zi.tipo})`, color: '#1F4E8C', tam: 0.9 });
+    if (a0.zi) (guia('influencia', [tope[0], tope[1], L * 0.5], [tope[0], H + zC + 2.9, L * 0.5], '#1F4E8C'), rotulos.push({ capa: 'influencia', p: [tope[0], H + zC + 2.9, L * 0.5], s: `Zona de influencia ${Math.round(a0.zi.pct * 100)} % (${a0.zi.tipo})`, color: '#1F4E8C', tam: 0.9, fondo: '#FFFFFF' }));
   }
 
   // ---- trazas de cada plano sobre la excavación y el frente ----
@@ -239,7 +240,7 @@ export function escena3d(r: Reporte, rmr: RmrZonas, opc: { tramos?: number } = {
       // rótulo: el punto del plano más cercano a la corona del avance (donde afecta a la labor)
       const q = [B * 0.15, H + zC + 0.5, -L * 0.5], dq = N.a * q[0]! + N.b * q[1]! + N.nu * q[2]! - K0;
       const pq: V3 = [q[0]! - N.a * dq, q[1]! - N.b * dq, -(q[2]! - N.nu * dq)];
-      if (Math.abs(pq[0]) < x1 + 1 && pq[1] > 0 && pq[1] < y1 + 1.5 && pq[2] > -2 && pq[2] < L + Lant) rotulos.push({ capa: 'fallas', p: [pq[0], Math.max(pq[1], H * 0.7) + 0.3, pq[2]], s: famsInfo.at(-1)!.texto, color: col, tam: 0.85, fondo: '#FFFFFF' });
+      if (Math.abs(pq[0]) < x1 + 1 && pq[1] > 0 && pq[1] < y1 + 1.5 && pq[2] > -2 && pq[2] < L + Lant) { const pr: V3 = [pq[0], H + zC + 1.15, pq[2]]; guia('fallas', [pq[0], Math.max(pq[1], H * 0.7), pq[2]], pr, col); rotulos.push({ capa: 'fallas', p: pr, s: famsInfo.at(-1)!.texto, color: col, tam: 0.85, fondo: '#FFFFFF' }); }
     }
   }
 
@@ -338,15 +339,16 @@ export function escena3d(r: Reporte, rmr: RmrZonas, opc: { tramos?: number } = {
 
   // ---- rótulos de la labor ----
   const pkTxt = (s: string) => (s ? s : '—');
-  rotulos.push({ capa: 'labor', p: [B * 0.2, H + zC + 0.45, -0.05], s: `FRENTE · Hasta ${pkTxt(r.hasta)}`, color: '#0D2A6B', tam: 0.85, fondo: '#FFFFFF' });
-  rotulos.push({ capa: 'labor', p: [-B * 0.25, H + zC + 0.2, L], s: `Desde ${pkTxt(r.desde)}`, color: '#0D2A6B', tam: 0.8, fondo: '#FFFFFF' });
+  // los rótulos van fuera del volumen, con una línea guía fina hasta lo que señalan, para no tapar la estructura
+  { const p: V3 = [-B * 0.3, H + zC + 2.0, -1.0]; guia('labor', [0, H + zC, 0], p, '#0D2A6B'); rotulos.push({ capa: 'labor', p, s: `FRENTE · Hasta ${pkTxt(r.hasta)}`, color: '#0D2A6B', tam: 0.85, fondo: '#FFFFFF' }); }
+  { const p: V3 = [B * 0.3, H + zC + 1.7, L + 1.0]; guia('labor', [0, H + zC, L], p, '#0D2A6B'); rotulos.push({ capa: 'labor', p, s: `Desde ${pkTxt(r.desde)}`, color: '#0D2A6B', tam: 0.8, fondo: '#FFFFFF' }); }
   // cota del avance sobre el piso, al costado derecho
   const xc = B / 2 + zH + 0.55;
   lineas.push({ capa: 'piso', pts: [[xc, 0.02, 0], [xc, 0.02, L]], color: '#0D2A6B', ancho: 2 });
   for (const z of [0, L]) lineas.push({ capa: 'piso', pts: [[xc - 0.25, 0.02, z], [xc + 0.25, 0.02, z]], color: '#0D2A6B', ancho: 2 });
   rotulos.push({ capa: 'piso', p: [xc + 0.35, 0.25, L / 2], s: `Avance ${L.toFixed(1)} m`, color: '#0D2A6B', tam: 0.9, fondo: '#FFFFFF' });
-  rotulos.push({ capa: 'labor', p: [-(B / 2 + zH + 0.5), H * 0.5, 0], s: `${B} × ${H} m`, color: '#333333', tam: 0.8 });
-  if (tipo) rotulos.push({ capa: 'labor', p: [-(B / 2) - 0.2, H * 0.35, L * 0.55], s: `Roca ${tipo}${v != null ? ` · RMR ${Math.round(v)}` : ''}`, color: '#5A3A12', tam: 0.8, fondo: '#FFFFFF' });
+  // sección y tipo de roca: un solo rótulo sobre el piso, delante del frente (fuera del volumen)
+  rotulos.push({ capa: 'labor', p: [0, 0.2, -1.7], s: `${B} × ${H} m${tipo ? ` · Roca ${tipo}${v != null ? ` · RMR ${Math.round(v)}` : ''}` : ''}`, color: '#333333', tam: 0.8, fondo: '#FFFFFF' });
   // piso: grilla de 1 m y norte
   const gx = Math.ceil(B / 2 + zH + 2.2);
   for (let x = -gx; x <= gx; x++) lineas.push({ capa: 'piso', pts: [[x, 0, -1], [x, 0, L + 1]], color: '#9AA0A6', ancho: 0.6, opac: 0.35 });

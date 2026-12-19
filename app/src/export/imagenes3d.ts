@@ -20,10 +20,10 @@ export async function imagenes3d(r: Reporte, rmr: RmrZonas): Promise<Imagenes3D 
   try {
     const [{ escena3d }, { imagen3d }] = await Promise.all([import('./escena3d'), import('./render3d')]);
     const e = escena3d(r, rmr); if (!e) return null;
-    const caja = await imagen3d(e, { w: 1200, h: 1600, preset: 'lateral', tema: 'claro', correr: [-0.02, 0], zoom: 1.1, rotulos: 1.6 });
+    const caja = await imagen3d(e, { w: 1200, h: 1600, preset: 'reporte', tema: 'claro', correr: [-0.02, 0], zoom: 1.1, rotulos: 1.6 });
     if (!caja) return null;
-    const apaisada = await imagen3d(e, { w: 1800, h: 1100, preset: 'lateral', tema: 'claro', correr: [0, -0.03], zoom: 1.02, rotulos: 1.6 });
-    const ancho = await imagen3d(e, { w: 2200, h: 1100, preset: 'lateral', tema: 'claro', correr: [0.06, -0.01], zoom: 1.1, rotulos: 1.1 });
+    const apaisada = await imagen3d(e, { w: 1800, h: 1100, preset: 'reporte', tema: 'claro', correr: [0, 0.05], zoom: 0.86, rotulos: 1.6 });
+    const ancho = await imagen3d(e, { w: 2200, h: 1100, preset: 'lateral', tema: 'claro', correr: [0.06, 0.05], zoom: 0.9, rotulos: 1.1 });
     const frente = await imagen3d(e, { w: 1000, h: 1000, preset: 'frente', tema: 'claro', capas: { anterior: false }, zoom: 1.05, rotulos: 1.7 });
     const { conteo, volCae, pesoCae, volTotal, tramos, L, familias, zi, tipo } = e;
     return { caja, apaisada: apaisada ?? undefined, ancho: ancho ?? undefined, frente: frente ?? undefined, esc: { conteo, volCae, pesoCae, volTotal, tramos, L, familias, zi, tipo } };

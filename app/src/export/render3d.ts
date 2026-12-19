@@ -8,7 +8,7 @@ import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import type { Capa, Escena3 } from './escena3d';
 
 export type Tema = 'claro' | 'oscuro';
-export type Preset = 'lateral' | 'frente' | 'planta' | 'contra';
+export type Preset = 'lateral' | 'frente' | 'planta' | 'contra' | 'reporte';
 
 const OSCURO: Record<string, string> = { '#111111': '#E8ECF1', '#333333': '#C9D1DA', '#444444': '#AEB7C2', '#2B1B12': '#1A0F0A', '#0D2A6B': '#9CC3F0', '#1F4E8C': '#8DB7EA', '#2F6FB3': '#5FA0E6', '#9AA0A6': '#56606B', '#8A939C': '#6B7480', '#333': '#C9D1DA' };
 const tono = (c: string, t: Tema) => (t === 'oscuro' ? OSCURO[c] ?? c : c);
@@ -99,7 +99,7 @@ export function crearVista(canvas: HTMLCanvasElement, esc: Escena3, o: { tema?: 
     controles.autoRotateSpeed = 1.6;
   }
   const dirs: Record<Preset, THREE.Vector3> = {
-    lateral: new THREE.Vector3(1, 0.78, -0.58), frente: new THREE.Vector3(0.18, 0.32, 1), contra: new THREE.Vector3(-1, 0.55, 0.55), planta: new THREE.Vector3(0.0001, 1, 0.0001),
+    lateral: new THREE.Vector3(1, 0.78, -0.58), reporte: new THREE.Vector3(1, 0.7, -0.95), frente: new THREE.Vector3(0.18, 0.32, 1), contra: new THREE.Vector3(-1, 0.55, 0.55), planta: new THREE.Vector3(0.0001, 1, 0.0001),
   };
   let anim: { t0: number; p0: THREE.Vector3; p1: THREE.Vector3; u0: THREE.Vector3; u1: THREE.Vector3; c0: THREE.Vector3 } | null = null;
   const destino = (p: Preset) => {
