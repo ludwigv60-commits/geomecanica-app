@@ -438,7 +438,6 @@ export function vistaCunas(r: Reporte, rmr: RmrZonas, modo: 'antes' | 'despues',
     const alto = (rs.fs0Min ?? 0) < 1.5;
     lin.push({ s: `${n} CUÑAS · ${rs.caen} CAEN AL DESATAR`, c: alto ? COLOR_RIESGO.ALTO : '#222222', b: true });
     lin.push({ s: pct ? `zona de influencia ${pct}` : '' });
-    lin.push({ s: alto ? '→ Desatar y sostener ya' : '→ Desatar y verificar', c: alto ? COLOR_RIESGO.ALTO : '#222222', b: true });
   } else {
     const fsFinal = fsDespues(r, a), malo = fsFinal != null && fsFinal < 1.5;
     lin.push({ s: rs.quedan ? `QUEDA${rs.quedan === 1 ? '' : 'N'} ${rs.quedan} CUÑA${rs.quedan === 1 ? '' : 'S'} SOSTENIDA${rs.quedan === 1 ? '' : 'S'}` : 'NO QUEDAN CUÑAS SUELTAS', c: malo ? COLOR_RIESGO.ALTO : '#1B5E20', b: true });
