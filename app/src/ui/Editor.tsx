@@ -7,7 +7,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ABREVS, ITEMS_VERIF, migrar, type Familia, type Listas, type Reporte, type Verif } from '../model';
 import { rqdDesdeJv } from '../core/rqd';
 import { completar, jvDeFamilias, pk } from '../ia/autollenado';
-import { AJUSTES_ORIENTACION, NOMBRE_ZONA, PARAMETROS, TIPOS, ZONAS, type ParamId, type Zona } from '../core/rmr';
+import { ponerTinta, tinta, type Tinta } from '../export/tinta';
+import { OPCIONES_SOST, marcasAuto, textoZonasPerno } from '../export/datos';
+import { AJUSTES_ORIENTACION, DATO_MEDIDO, NOMBRE_ZONA, PARAMETROS, TIPOS, ZONAS, puntajeDeDato, puntajeMax, type ParamId, type Parametro, type Zona } from '../core/rmr';
 import { JA, JN, JR, JW, SRF, claseQ, type OpcionQ } from '../core/q';
 import { calcular } from '../calc';
 import { FotoIA } from './FotoIA';
@@ -15,11 +17,13 @@ import { Medidor } from './Medidor';
 import { consejos } from '../ia/sugerencias';
 import { redactarCondicion } from '../ia/redaccion';
 import { textoFamilia } from '../ia/anotacion';
-import { entregar, nombreArchivo, MIME_PDF, MIME_XLSX } from '../export/compartir';
+import type { ArchivoEnvio } from '../export/onedrive';
+import { bytesDeDataUrl, entregar, entregarVarios, nombreArchivo, MIME_JPG, MIME_PDF, MIME_XLSX } from '../export/compartir';
 import { aSvg, vistaSeccion } from '../export/croquis';
 import { PlantaEditable } from './PlantaEditable';
+import { vistaEstereo } from '../export/estereo';
 import { Visor3D } from './Visor3D';
-import { analizarCunas, fsTxt, graficoFS, resumen as resumenCunas, vistaCunas } from '../export/cunas2d';
+import { analizarCunas, resumen as resumenCunas, vistaCunas } from '../export/cunas2d';
 import { aplicarPlantilla, plantillaTipo, revisarTipo } from '../ia/plantilla-roca';
 import type { TipoRoca } from '../core/rmr';
 import { SECCIONES, SECCION_OTRA, seccionDe, seccionPorId } from '../core/sostenimiento';
@@ -38,6 +42,8 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   const [modo, setModo] = useState<'campo' | 'detalle'>(modoInicial ?? (inicial.importado ? 'detalle' : 'campo'));
   const [paso, setPaso] = useState(0);
   const [midiendoAz, setMidiendoAz] = useState(false);
+  const [errFam, setErrFam] = useState<Record<number, string | null>>({});
+  const [errAz, setErrAz] = useState(false);
   const c = useMemo(() => calcular(r), [r]);
   const riesgoIA = useMemo(() => { const x = riesgoPropuesto(r); return x ? { ...x, opcion: enLista(x.nivel, listas.riesgos) } : null; }, [r, listas.riesgos]);
   // Si el campo está vacío (o lo llenó la IA), se llena solo con el nivel que sale del análisis.
@@ -52,7 +58,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   useEffect(() => {
     if (r.importado) return;
     setR(p => encajarTipo(completar(p, { soloDerivados: true }), historial));
-  }, [r.desde, r.avance, JSON.stringify(r.familias)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r.desde, r.avance, r.jv, r.rqdManual, JSON.stringify(r.familias)]); // eslint-disable-line react-hooks/exhaustive-deps
   // Al cambiar el RMR, el Q o el tipo de roca (en cualquier ventana), el sostenimiento y la condición que puso
   // la app se rehacen solos; lo escrito a mano no se toca.
   useEffect(() => {
@@ -80,6 +86,18 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
     for (const zz of zs) rmr[zz] = { ...rmr[zz], [id]: v };
     return { ...p, rmr, sugeridos: quitar(p, `rmr.${id}`) };
   });
+  // Dato medido escrito a mano (ej. RQD 10 %): se guarda aparte del puntaje. `pts` = puntaje que le toca por la tabla del formato.
+  const ponerDato = (z: Zona, id: ParamId, dato: number | null, pts?: number) => setR(p => {
+    const zs = mismoEnZonas ? ZONAS : [z];
+    const rmr = { ...p.rmr }, rd: NonNullable<Reporte['rmrDato']> = { ...(p.rmrDato ?? {}) };
+    for (const zz of zs) {
+      const d = { ...(rd[zz] ?? {}) }; if (dato == null) delete d[id]; else d[id] = dato; rd[zz] = d;
+      if (pts != null) rmr[zz] = { ...rmr[zz], [id]: pts };
+    }
+    // el RQD medido es también el que entra al Q y al formato
+    const previo = p.rmrDato?.[z]?.rqd;
+    return { ...p, rmr, rmrDato: rd, ...(id !== 'rqd' ? {} : dato != null ? { rqdManual: dato } : previo != null && p.rqdManual === previo ? { rqdManual: null } : {}), sugeridos: quitar(p, `rmr.${id}`) };
+  });
   const ponerAjuste = (z: Zona, v: number) => setR(p => {
     const a = { ...p.ajuste };
     for (const zz of mismoEnZonas ? ZONAS : [z]) a[zz] = v;
@@ -103,7 +121,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   };
   const hechos = Object.values(listo).filter(Boolean).length, totalPasos = Object.keys(listo).length;
   const ir = (id: string) => { setAbierta(id); setTimeout(() => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
-  const cols = mismoEnZonas ? 'minmax(0,1.3fr) minmax(0,1fr)' : 'minmax(0,1.1fr) repeat(3, minmax(0,1fr))';
+  const cols = mismoEnZonas ? 'minmax(0,1fr)' : 'repeat(3, minmax(0,1fr))'; // el nombre del parámetro va arriba y los desplegables a todo el ancho (en el celular no se cortan)
   const toggleZonas = (
     <label className="interruptor"><input type="checkbox" checked={mismoEnZonas} onChange={e => setMismo(e.target.checked)} />
       Mismo valor en H.I., Corona y H.D.</label>
@@ -127,16 +145,14 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   );
   const tablaRmr = (<>
           {toggleZonas}
-          <div className="tabla-pts">
-            <div className="tp-cab" style={{ gridTemplateColumns: cols }}><span />{(mismoEnZonas ? ['Puntos'] : ZONAS.map(z => NOMBRE_ZONA[z])).map(t => <b key={t}>{t}</b>)}</div>
+          <div className={`tabla-pts una${mismoEnZonas ? '' : ' zonas3'}`}>
+            {!mismoEnZonas && <div className="tp-cab" style={{ gridTemplateColumns: cols }}>{ZONAS.map(z => <b key={z}>{NOMBRE_ZONA[z]}</b>)}</div>}
             {PARAMETROS.map(par => (
               <div key={par.id} className="tp-fila" style={{ gridTemplateColumns: cols }}>
                 <span className="tp-nom">{par.nombre}{par.id === 'rqd' && c.puntajeRqdSugerido != null && <em className="sugerido">Sugerido: {c.puntajeRqdSugerido}</em>}</span>
                 {(mismoEnZonas ? (['CORONA'] as Zona[]) : ZONAS).map(z => (
-                  <select key={z} className={sug(`rmr.${par.id}`)} value={r.rmr[z][par.id] ?? ''} onChange={e => e.target.value !== '' && ponerRmr(z, par.id, Number(e.target.value))}>
-                    <option value="">—</option>
-                    {par.clases.map(cl => <option key={cl.etiqueta} value={cl.puntaje}>{cl.puntaje} · {cl.etiqueta}</option>)}
-                  </select>
+                  <SelectorRmr key={z} par={par} clase={sug(`rmr.${par.id}`)} pts={r.rmr[z][par.id]} dato={r.rmrDato?.[z]?.[par.id]}
+                    on={v => ponerRmr(z, par.id, v)} onDato={(d, pts) => ponerDato(z, par.id, d, pts)} />
                 ))}
               </div>
             ))}
@@ -157,7 +173,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
           <section className="tarjeta">
             <h3>Cálculo de RQD · RQD = 115 − 3.3·Jv</h3>
             <div className="rejilla2">
-              <Campo t="N° fracturas por m³ (Jv)"><NumIn className={sug('jv')} valor={r.jv} on={v => set('jv', v)} /></Campo>
+              <Campo t="N° fracturas por m³ (Jv)"><NumIn className={sug('jv')} valor={r.jv} on={v => setR(p => ({ ...p, jv: v, manual: [...new Set([...(p.manual ?? []), 'jv'])], sugeridos: quitar(p, 'jv') }))} /></Campo>
               <Campo t="RQD (%)">
                 <select value={r.rqdManual != null ? 'otro' : 'jv'} onChange={e => set('rqdManual', e.target.value === 'otro' ? (c.rqd ?? 10) : null)}>
                   <option value="jv">{r.jv != null ? `Calculado con Jv: ${rqdDesdeJv(r.jv)} %` : 'Calculado con Jv'}</option>
@@ -165,6 +181,10 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
                 </select>
               </Campo>
             </div>
+            {(r.manual ?? []).includes('jv') && <div className="jv-propio">
+              <span>{r.jv == null ? 'Jv borrado: escriba su valor.' : 'Jv escrito por usted: se usa solo en este mapeo.'}{jvFam != null && r.jv !== jvFam ? ` Con los espaciados de las familias sale ${jvFam}.` : ''}</span>
+              {jvFam != null && <button type="button" className="btn mini" onClick={() => setR(p => ({ ...p, jv: jvFam, manual: (p.manual ?? []).filter(x => x !== 'jv'), sugeridos: [...new Set([...(p.sugeridos ?? []), 'jv'])] }))}>↺ Usar {jvFam}</button>}
+            </div>}
             {r.rqdManual != null && <div className="otro-valor"><span>RQD de campo (%)</span><NumIn valor={r.rqdManual} on={v => set('rqdManual', v == null ? null : Math.max(0, Math.min(100, v)))} /></div>}
             <p className="tenue">RQD usado en el Q y en el formato: <b>{c.rqd ?? '—'} %</b>{r.rqdManual != null ? ' (escrito en campo)' : ''}.</p>
           </section>
@@ -184,7 +204,14 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
             <h3>Estructuras (máx. 5)</h3>
             <p className="tenue">SD sistema de diaclasas · F falla · V veta · C contacto. Espaciado = distancia entre diaclasas de la misma familia; persistencia = largo de la traza. Con eso se calcula Jv y el tamaño real de las cuñas.</p>
             {r.familias.map((f, i) => {
-              const pon = (k: keyof Familia, v: unknown) => set('familias', r.familias.map((x, j) => j === i ? { ...x, [k]: v } : x));
+              const pon = (k: keyof Familia, v: unknown) => {
+                // fuera de rango no se guarda (un dip de 120° daría cuñas y red estereográfica sin sentido): se avisa en la fila
+                const mal = typeof v !== 'number' ? null : k === 'dip' && (v < 0 || v > 90) ? 'El dip va de 0 a 90°.' : k === 'dipdir' && (v < 0 || v > 360) ? 'El dip direction va de 0 a 360°.'
+                  : (k === 'espaciamiento' || k === 'persistencia' || k === 'potencia') && v < 0 ? 'No puede ser negativo.' : null;
+                setErrFam(e => ({ ...e, [i]: mal }));
+                if (mal) return;
+                set('familias', r.familias.map((x, j) => j === i ? { ...x, [k]: k === 'dipdir' && v === 360 ? 0 : v } : x));
+              };
               return (
               <div key={i} className="estr-fila">
                 <div className="fila">
@@ -199,9 +226,10 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
                     ? <label className="mini-campo"><small>Potencia (m)</small><NumIn placeholder="0.05" valor={f.potencia} on={v => pon('potencia', v)} /></label>
                     : <label className="mini-campo"><small>Espaciado (m)</small><NumIn placeholder="0.30" valor={f.espaciamiento} on={v => pon('espaciamiento', v)} /></label>}
                   <label className="mini-campo"><small>Persist. (m)</small><NumIn placeholder="3" valor={f.persistencia} on={v => pon('persistencia', v)} /></label>
-                  <button className="btn mini btn-med" onClick={() => { setEnCadena(false); setMidiendo(i); }}>🧭</button>
-                  <button className="btn mini" onClick={() => quitarFamilia(i)}>×</button>
+                  <button className="btn mini btn-med" aria-label={`Medir estructura ${i + 1} con la brújula`} onClick={() => { setEnCadena(false); setMidiendo(i); }}>🧭</button>
+                  <button className="btn mini" aria-label={`Quitar estructura ${i + 1}`} onClick={() => { setErrFam({}); quitarFamilia(i); }}>×</button>
                 </div>
+                {errFam[i] && <p className="alerta">{errFam[i]} No se guardó ese valor.</p>}
               </div>);
             })}
             {jvFam != null && <p className="tenue">Con los espaciados: Jv = Σ 1/s = <b>{jvFam}</b> fract./m³ → RQD {rqdDesdeJv(jvFam)} %.</p>}
@@ -210,7 +238,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
             <details className="ayuda"><summary>¿Cómo medir Dip y Dip Direction?</summary>
               <ol>
                 <li>Limpie la cara de la discontinuidad y apoye el <b>dorso</b> del celular bien plano sobre ella.</li>
-                <li>Espere "ESTABLE" y toque Registrar; no mueva el celular durante 3 s.</li>
+                <li>Espere que el indicador de estabilidad diga "ESTABLE" y toque Registrar; no mueva el celular durante 3 s. No hace falta nivelarlo: va inclinado como la cara.</li>
                 <li>Dip = inclinación del plano (0–90°). Dip direction = hacia dónde baja el plano (0–360°), no el rumbo.</li>
                 <li>Aléjese al menos 1 m de pernos, malla, rieles y equipos; si sale "Interferencia magnética", repita en otro punto de la misma cara.</li>
                 <li>Si no alcanza la cara, mida una paralela accesible de la misma familia.</li>
@@ -221,7 +249,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   const tarjetaVistas = (<>
           {r.familias.some(f => f.dip != null && f.dipdir != null) && (() => {
             const rz = { HI: c.zonas.HI.total, CORONA: c.zonas.CORONA.total, HD: c.zonas.HD.total };
-            const an = analizarCunas(r), va = vistaCunas(r, rz, 'antes', 0.72, false, 280), vd = vistaCunas(r, rz, 'despues', 0.72, false, 280), gf = graficoFS(r, 1.7);
+            const an = analizarCunas(r), va = vistaCunas(r, rz, 'antes', 0.72, false, 280), vd = vistaEstereo(r, 0.62, 280, listas);
             const se = va ? null : r.ancho && r.alto ? vistaSeccion(r, rz) : null, rs = an ? resumenCunas(an) : null;
             return <section className="tarjeta vistas">
               <h3>Vista planta y vista sección</h3>
@@ -230,18 +258,17 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
               <h3>Vista 3D: cuñas a lo largo del avance</h3>
               <Visor3D r={r} rz={rz} />
               {va && vd ? <>
-                <h3>Sección: antes del desatado y con sostenimiento</h3>
+                <h3>Sección antes del desatado y red estereográfica</h3>
                 <div className="rejilla2 secciones">
                   <div dangerouslySetInnerHTML={{ __html: aSvg(va, 300, 417) }} />
-                  <div dangerouslySetInnerHTML={{ __html: aSvg(vd, 300, 417) }} />
+                  <div dangerouslySetInnerHTML={{ __html: aSvg(vd, 300, 484) }} />
                 </div>
                 {rs && <div className="resumen-cunas">
                   <div className="rc antes"><small>Antes del desatado</small><b>{an!.bloques.length} cuñas</b><span>CAEN {rs.caen} · ALTO {rs.antes.ALTO - rs.caen} · MEDIO {rs.antes.MEDIO} · BAJO {rs.antes.BAJO}</span></div>
-                  <div className={`rc ${rs.despues.ALTO ? 'mal' : rs.despues.MEDIO ? 'medio' : 'bien'}`}><small>Desatado y sostenido</small><b>{rs.quedan ? `FS mín ${fsTxt(rs.fsMin ?? 0)}` : 'Sin cuñas sueltas'}</b><span>{rs.desatadas} desatadas · quedan {rs.quedan}: ALTO {rs.despues.ALTO} · MEDIO {rs.despues.MEDIO} · BAJO {rs.despues.BAJO}</span></div>
+                  <div className={`rc ${rs.despues.ALTO ? 'mal' : rs.despues.MEDIO ? 'medio' : 'bien'}`}><small>Desatado y sostenido</small><b>{rs.quedan ? `Quedan ${rs.quedan} cuñas` : 'Sin cuñas sueltas'}</b><span>{rs.desatadas} desatadas · riesgo ALTO {rs.despues.ALTO} · MEDIO {rs.despues.MEDIO} · BAJO {rs.despues.BAJO}</span></div>
                 </div>}
-                {gf && <div className="grafico-fs" dangerouslySetInnerHTML={{ __html: aSvg(gf, 600, 353) }} />}
                 {(va.notas.length > 0) && <ul className="tenue">{va.notas.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-                <p className="tenue">Análisis 2D en la sección del frente, con la red de diaclasas a su espaciamiento y solo dentro de la zona de influencia. El PDF trae una hoja con la tabla de cada cuña. Para el FS 3D de cuñas de tres planos use Unwedge.</p>
+                <p className="tenue">Análisis 2D en la sección del frente, con la red de diaclasas a su espaciamiento y solo dentro de la zona de influencia. El PDF trae una hoja con la tabla de cada cuña.</p>
               </> : se ? <div dangerouslySetInnerHTML={{ __html: aSvg(se) }} /> : <p className="tenue">Falta ancho, alto o 2 estructuras medidas para la sección.</p>}
             </section>;
           })()}
@@ -328,10 +355,11 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
         <section className="tarjeta">
           <h3>Azimut del avance</h3>
           <div className="fila-az">
-            <NumIn className="az-grande" placeholder="330" valor={r.azimut} on={v => set('azimut', v)} />
+            <NumIn className="az-grande" placeholder="330" valor={r.azimut} on={v => { const mal = v != null && (v < 0 || v > 360); setErrAz(mal); if (!mal) set('azimut', v === 360 ? 0 : v); }} />
             <span className="az-u">° UTM</span>
             <button className="btn" onClick={() => setMidiendoAz(true)}>🧭 Medir</button>
           </div>
+          {errAz && <p className="alerta">El azimut va de 0 a 360°. No se guardó ese valor.</p>}
           <p className="tenue">Si la foto es de otro celular o de WhatsApp, escríbalo aquí. Si la foto trae brújula, se llena solo.</p>
         </section>
         <section className="tarjeta">
@@ -381,10 +409,11 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
         <section className="tarjeta">
           <h3>Sostenimiento {(r.sugeridos ?? []).includes('sostenimiento') && <span className="sugerido">Según Systra</span>}</h3>
           {r.sostenimiento.map((l, i) => (
-            <div key={i} className="fila"><input value={l} onChange={e => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? e.target.value : x))} />
+            <div key={i} className="fila"><LineaLarga valor={l} on={v => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? v : x))} />
               <button className="btn mini" onClick={() => set('sostenimiento', r.sostenimiento.filter((_, j) => j !== i))}>×</button></div>
           ))}
           <button className="btn mini" onClick={() => set('sostenimiento', [...r.sostenimiento, ''])}>+ Línea</button>
+          <TablaSost r={r} setR={setR} />
         </section>
         <section className="tarjeta">
           <h3>Condición geomecánica</h3>
@@ -393,6 +422,15 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
         {tarjetaVistas}
       </>}
       {paso === 3 && <>
+        <section className="tarjeta">
+          <h3>Verificación de sostenimiento anterior</h3>
+          <p className="tenue">Toque una opción por fila; en el formato sale encerrada en un círculo. Toque de nuevo para quitarla.</p>
+          {ITEMS_VERIF.map(it => (
+            <div key={it} className="fila-verif"><span className="etq">{it}</span>
+              <Segmentos valor={r.verificacion[it]} opciones={['CUMPLE', 'NO CUMPLE', 'NO APLICA']}
+                on={v => set('verificacion', { ...r.verificacion, [it]: v as Verif })} /></div>
+          ))}
+        </section>
         <section className="tarjeta">
           <h3>Firmas</h3>
           {r.firmas.map((f, i) => (
@@ -411,7 +449,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
       <header className="barra">
         <button className="btn-atras" onClick={onSalir} aria-label="Volver a reportes">‹</button>
         <img className="barra-logo" src="./logo-lk.png" alt="" />
-        <div className="barra-tit"><h1>{r.labor || 'Nuevo reporte'}</h1><span className="sub">{[r.desde && `PK ${r.desde}`, r.fecha, estado].filter(Boolean).join(' · ')}</span></div>
+        <div className="barra-tit"><h1>{r.labor || 'Nuevo reporte'}</h1><span className="sub">{[r.desde && `PK ${r.desde}`, r.fecha && r.fecha.split('-').reverse().join('/').replace(/\/20(\d\d)$/, '/$1'), estado].filter(Boolean).join(' · ')}</span></div>
       </header>
       {modo === 'campo'
         ? <nav className="pasos-campo">{PASOS.map((t, i) => <button key={t} className={`${paso === i ? 'activo' : ''}${listoPaso[i] ? ' hecho' : ''}`} onClick={() => irPaso(i)}><i>{listoPaso[i] ? '✓' : i + 1}</i>{t}</button>)}</nav>
@@ -513,10 +551,11 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
           <section className="tarjeta">
             <h3>Indicaciones de sostenimiento (lo que va al formato)</h3>
             {r.sostenimiento.map((l, i) => (
-              <div key={i} className="fila"><input value={l} onChange={e => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? e.target.value : x))} />
+              <div key={i} className="fila"><LineaLarga valor={l} on={v => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? v : x))} />
                 <button className="btn mini" onClick={() => set('sostenimiento', r.sostenimiento.filter((_, j) => j !== i))}>×</button></div>
             ))}
             <button className="btn mini" onClick={() => set('sostenimiento', [...r.sostenimiento, ''])}>+ Línea</button>
+            <TablaSost r={r} setR={setR} />
           </section>
         </Seccion>
 
@@ -586,6 +625,69 @@ function Lista({ valor, opciones, on }: { valor: string; opciones: string[]; on:
 function Segmentos({ valor, opciones, on }: { valor: string; opciones: string[]; on: (v: string) => void }) {
   return <div className="segmentos">{opciones.map(o => <button key={o} type="button" className={valor === o ? 'sel' : ''} onClick={() => on(valor === o ? '' : o)}>{o}</button>)}</div>;
 }
+/** Desplegable de un parámetro del RMR con la opción de escribir el dato: el valor medido (si el parámetro es numérico)
+ *  y el puntaje, que sale solo de la tabla del formato y se puede corregir a un valor intermedio. */
+function SelectorRmr({ par, clase, pts, dato, on, onDato }: { par: Parametro; clase: string; pts: number | undefined; dato: number | undefined; on: (v: number) => void; onDato: (d: number | null, pts?: number) => void }) {
+  const [otro, setOtro] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const esOtro = otro || dato != null || (pts != null && !par.clases.some(c => c.puntaje === pts));
+  const dm = DATO_MEDIDO[par.id], max = puntajeMax(par.id);
+  return (
+    <div className="tp-celda">
+      <select className={clase} value={esOtro ? 'otro' : pts ?? ''} onChange={e => {
+        const v = e.target.value; setErr(null);
+        if (v === 'otro') { setOtro(true); return; }
+        setOtro(false); if (dato != null) onDato(null); if (v !== '') on(Number(v));
+      }}>
+        <option value="">—</option>
+        {par.clases.map(cl => <option key={cl.etiqueta} value={cl.puntaje}>{cl.puntaje} · {cl.etiqueta}</option>)}
+        <option value="otro">✏️ Escribir mi dato</option>
+      </select>
+      {esOtro && <div className="tp-otro">
+        {dm && <label><small>Dato medido ({dm.unidad})</small><NumIn placeholder={dm.unidad} valor={dato} on={v => {
+          if (v == null) { onDato(null); setErr(null); return; }
+          if (v < dm.min || v > dm.max) { setErr(`El dato va de ${dm.min} a ${dm.max} ${dm.unidad}; no se guardó.`); return; }
+          setErr(null); onDato(v, puntajeDeDato(par.id, v) ?? undefined);
+        }} /></label>}
+        <label><small>Puntaje (0 a {max})</small><NumIn placeholder="pts" valor={pts} on={v => {
+          if (v == null) return;
+          if (v < 0 || v > max) { setErr(`El puntaje va de 0 a ${max}; no se guardó.`); return; }
+          setErr(null); on(v);
+        }} /></label>
+        {err && <em className="tp-err">{err}</em>}
+      </div>}
+    </div>
+  );
+}
+/** Línea de texto que crece sola: si el texto no entra en un renglón baja al siguiente dentro del mismo recuadro
+ *  (no se corta ni se esconde). Enter no agrega saltos: cada indicación es una línea del formato. */
+/** Tabla de sostenimiento del formato: sale marcada según el tipo de roca y las indicaciones; el ingeniero puede cambiar cada marca. */
+function TablaSost({ r, setR }: { r: Reporte; setR: (f: (p: Reporte) => Reporte) => void }) {
+  const auto = marcasAuto(r).claves, mias = r.marcasSost, claves = mias ?? auto;
+  const alternar = (k: string) => setR(p => { const base = p.marcasSost ?? marcasAuto(p).claves; return { ...p, marcasSost: base.includes(k) ? base.filter(x => x !== k) : [...base, k] }; });
+  const zonas = r.zonasPerno ?? [];
+  const zona = (z: Zona) => setR(p => { const a = p.zonasPerno ?? []; const n = a.includes(z) ? a.filter(x => x !== z) : [...a, z]; return { ...p, zonasPerno: n.length ? n : undefined }; });
+  const txtZona = textoZonasPerno(r.zonasPerno);
+  return <div className="tabla-sost">
+    <h4>Tabla de sostenimiento del formato <span className="sugerido">{mias ? 'Marcado por usted' : 'Según tipo de roca'}</span></h4>
+    <p className="tenue">Toque para marcar o quitar. Puede marcar más de una (por ejemplo, en intersecciones).</p>
+    {OPCIONES_SOST.map(g => <div key={g.grupo} className="ts-grupo"><span className="ts-nombre">{g.grupo}</span>
+      <div className="ts-ops">{g.opciones.map(o => <button key={o.clave} type="button" aria-pressed={claves.includes(o.clave)} className={claves.includes(o.clave) ? 'sel' : ''} onClick={() => alternar(o.clave)}>{o.corto}</button>)}</div></div>)}
+    {mias && <button className="btn mini" onClick={() => setR(p => ({ ...p, marcasSost: undefined }))}>↺ Volver a lo del tipo de roca</button>}
+    <div className="ts-grupo"><span className="ts-nombre">Perno en</span>
+      <div className="ts-ops">
+        <button type="button" aria-pressed={!txtZona} className={!txtZona ? 'sel' : ''} onClick={() => setR(p => ({ ...p, zonasPerno: undefined }))}>Toda la sección</button>
+        {([['CORONA', 'Corona'], ['HI', 'Hastial izq.'], ['HD', 'Hastial der.']] as [Zona, string][]).map(([z, n]) => <button key={z} type="button" aria-pressed={!!txtZona && zonas.includes(z)} className={txtZona && zonas.includes(z) ? 'sel' : ''} onClick={() => zona(z)}>{n}</button>)}
+      </div></div>
+    {txtZona && <p className="tenue">En las indicaciones del formato saldrá: “{txtZona}”.</p>}
+  </div>;
+}
+
+function LineaLarga({ valor, on }: { valor: string; on: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const t = ref.current; if (!t) return; t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; }, [valor]);
+  return <textarea ref={ref} className="linea-larga" rows={1} value={valor} onChange={e => on(e.target.value.replace(/\n/g, ' '))} />;
+}
 function SelectorQ({ titulo, opciones, r, mismo, k, on }: { titulo: string; opciones: readonly OpcionQ[]; r: Reporte; mismo: boolean; k: 'jn' | 'jr' | 'ja' | 'jw' | 'srf'; on: (z: Zona, k: 'jn' | 'jr' | 'ja' | 'jw' | 'srf', v: number) => void }) {
   // "Otro valor": si el valor no está en la tabla (o el usuario lo elige), se escribe a mano.
   const [otro, setOtro] = useState<Partial<Record<Zona, boolean>>>({});
@@ -645,8 +747,98 @@ function Resumen({ r, c, listas, onEnviar }: { r: Reporte; c: ReturnType<typeof 
 function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnviar?: (r: Reporte) => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [listo, setListo] = useState<{ datos: Uint8Array; nombre: string; mime: string; tipo: string } | null>(null);
+  const [msgE, setMsgE] = useState<string | null>(null);
+  const [listoVarios, setListoVarios] = useState<{ archivos: ArchivoEnvio[]; carpeta: string; resumen: string } | null>(null);
   // si el mapeo cambia (volvió a otra ventana y cambió algo), el archivo ya generado queda viejo: se descarta
   useEffect(() => { setListo(null); setMsg(null); }, [r]);
+  const [color, setColor] = useState<Tinta>(tinta());
+  type Img3d = Awaited<ReturnType<typeof import('../export/imagenes3d').imagenes3d>>;
+  /** PDF o Excel del reporte modelo (formato + ficha VG en una hoja A4). */
+  const generarModelo = async (tipo: 'xlsx' | 'pdf', img3d: Img3d): Promise<{ datos: Uint8Array; nombre: string }> => {
+    let datos: Uint8Array;
+    const mx = await import('../export/modeloXlsx');
+    // logos de AESA y Marcobre desde la plantilla oficial que ya trae la app
+    const logos = await fetch('./plantilla/formato.xlsx').then(x => x.ok ? x.arrayBuffer() : null).then(b => b ? mx.logosDePlantilla(new Uint8Array(b)) : {}).catch(() => ({}));
+    if (tipo === 'pdf') datos = await (await import('../export/modeloPdf')).generarModeloPdf(r, listas, { ...logos, img3d });
+    else {
+      const im = await import('../export/imagenes');
+      const v = await im.vistasPng(r, true, img3d?.apaisada ?? img3d?.caja, listas).catch(() => ({} as { planta?: Uint8Array; seccion?: Uint8Array }));
+      const fr = (r.fotos ?? []).find(x => x.zona === 'FRENTE') ?? r.fotos?.[0];
+      const frente = fr ? await im.fotoConTrazas(r, fr).catch(() => null) : null;
+      datos = await mx.generarModeloXlsx(r, listas, { ...logos, planta: v.planta, seccion: v.seccion, fs: (v as { fs?: Uint8Array }).fs, frente: frente ?? undefined, con3d: !!img3d?.caja && !!v.planta });
+    }
+    const { nombreModelo } = await import('../export/modelo');
+    return { datos, nombre: nombreModelo(r, tipo) };
+  };
+  /** Paquete para la carpeta de OneDrive (MAPEOS LUDWIG): PDF y Excel del reporte modelo, base de datos en Excel con
+   *  todos los mapeos y las fotos tal cual se guardaron (sin volver a comprimirlas) más una copia con las trazas.
+   *  Con el puente de Google configurado sale solo (sin menús ni permisos); si no, por el menú Compartir. */
+  const prepararPaquete = async () => {
+    setMsgE('Generando la vista 3D…');
+    const cz = calcular(r).zonas, img3d = await (await import('../export/imagenes3d')).imagenes3d(r, { HI: cz.HI.total, CORONA: cz.CORONA.total, HD: cz.HD.total }).catch(() => null);
+    setMsgE('Generando el PDF del reporte modelo…');
+    const pdf = await generarModelo('pdf', img3d);
+    setMsgE('Generando el Excel del reporte modelo…');
+    const xls = await generarModelo('xlsx', img3d);
+    setMsgE('Generando la base de datos en Excel…');
+    const [{ listarReportes }, { fila, FILTRO_VACIO }, { excelDe }] = await Promise.all([import('../store'), import('../panel/centro'), import('../panel/vistas')]);
+    const todos = (await listarReportes()).map(migrar);
+    const base = await excelDe(todos.map(x => fila(x, listas)), FILTRO_VACIO);
+    // hora del envío en cada nombre: si reenvía el mismo reporte corregido, no choca con el archivo anterior de la carpeta
+    const hoy = new Date(), dd = (n: number) => String(n).padStart(2, '0');
+    const f8 = `${hoy.getFullYear()}-${dd(hoy.getMonth() + 1)}-${dd(hoy.getDate())}`, hm = `${dd(hoy.getHours())}${dd(hoy.getMinutes())}`;
+    const raiz = pdf.nombre.replace(/\.pdf$/i, ''), sello = (n: string) => n.replace(/(\.[a-z0-9]+)$/i, `_${hm}$1`);
+    const archivos: ArchivoEnvio[] = [
+      { datos: pdf.datos, nombre: sello(pdf.nombre), tipo: MIME_PDF }, { datos: xls.datos, nombre: sello(xls.nombre), tipo: MIME_XLSX },
+      { datos: base, nombre: `BASE_DE_DATOS_MAPEOS_${f8}_${hm}.xlsx`, tipo: MIME_XLSX },
+    ];
+    setMsgE('Preparando las fotos en calidad completa…');
+    const im = await import('../export/imagenes');
+    for (const [i, ft] of (r.fotos ?? []).entries()) {
+      const z = String(ft.zona).replace(/[^\w]+/g, '_'), n = `${raiz}_foto${i + 1}_${z}_${hm}`;
+      archivos.push({ datos: bytesDeDataUrl(ft.data), nombre: `${n}.jpg`, tipo: MIME_JPG });
+      const tr = await im.fotoConTrazas(r, ft, 8000).catch(() => null); // mismo tamaño que la original
+      if (tr) archivos.push({ datos: tr, nombre: `${n}_con_trazas.jpg`, tipo: MIME_JPG });
+    }
+    const nf = (r.fotos ?? []).length, mb = archivos.reduce((s2, a) => s2 + a.datos.length, 0) / 1048576;
+    const resumen = `${archivos.length} archivos (${mb.toFixed(1)} MB): PDF y Excel del reporte modelo, base de datos con ${todos.length} mapeo${todos.length === 1 ? "" : "s"}${nf ? ` y ${nf} foto${nf > 1 ? 's' : ''} (original y con trazas)` : ', sin fotos'}`;
+    return { archivos, raiz, resumen, titulo: `${r.labor || 'labor'} ${r.desde ?? ''}-${r.hasta ?? ''} ${r.fecha || ''}`.replace(/\s+/g, ' ').trim() };
+  };
+  type Paquete = Awaited<ReturnType<typeof prepararPaquete>>;
+  /** Envío automático: flujo de Power Automate de la empresa (o el puente antiguo). */
+  const urlCarpeta = listas.flujoUrl || listas.puenteUrl;
+  /** Envío automático por el puente. `grupos` = solo lo que faltó en un intento anterior. */
+  const porPuente = async (p: Paquete, grupos?: ArchivoEnvio[][]) => {
+    const od = await import('../export/onedrive'), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO;
+    const guardar = async (g: ArchivoEnvio[][], por: string) => {
+      await od.encolar(carpeta, p.titulo, g);
+      setMsgE(`📥 Guardado en el celular (${por}). Se enviará solo a la carpeta ${carpeta} apenas haya señal, aunque cierre la app.`);
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar(grupos ?? od.lotes(p.archivos), 'sin conexión'); return; }
+    try {
+      const n = await od.enviarACarpeta(urlCarpeta!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
+      setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos.`);
+    } catch (e) {
+      if (e instanceof od.PuenteAntiguo) {
+        setMsgE('El puente de Google aún no está actualizado para enviar a la carpeta. Mientras tanto se abre el menú Compartir.');
+        const res = await entregarVarios(p.archivos, p.raiz);
+        if (res === 'tocar') setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen });
+        return;
+      }
+      if (e instanceof od.EnvioIncompleto) { await guardar(e.faltan, 'se cortó la señal'); return; }
+      setMsgE(`⚠️ No se pudo enviar: ${(e as Error).message}`);
+    }
+  };
+  const enviarCarpeta = async () => {
+    setListo(null); setListoVarios(null);
+    try {
+      const p = await prepararPaquete();
+      if (urlCarpeta) { await porPuente(p); return; }
+      const res = await entregarVarios(p.archivos, p.raiz);
+      if (res === 'tocar') { setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen }); setMsgE(`Listo: ${p.resumen}. Toque el botón para enviarlos.`); return; }
+      setMsgE(`${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${p.resumen}.${res === 'compartido' ? ' En el menú elija OneDrive y la carpeta MAPEOS.' : ''}`);
+    } catch (e) { setMsgE(`No se pudo preparar el envío: ${(e as Error).message ?? String(e)}`); }
+  };
   const bajar = async (tipo: 'xlsx' | 'pdf', modelo = false) => {
     setMsg('Generando…'); setListo(null);
     try {
@@ -655,20 +847,8 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       const cz = calcular(r).zonas, img3d = await (await import('../export/imagenes3d')).imagenes3d(r, { HI: cz.HI.total, CORONA: cz.CORONA.total, HD: cz.HD.total }).catch(() => null);
       setMsg('Generando…');
       if (modelo) {
-        let datos: Uint8Array;
-        const mx = await import('../export/modeloXlsx');
-        // logos de AESA y Marcobre desde la plantilla oficial que ya trae la app
-        const logos = await fetch('./plantilla/formato.xlsx').then(x => x.ok ? x.arrayBuffer() : null).then(b => b ? mx.logosDePlantilla(new Uint8Array(b)) : {}).catch(() => ({}));
-        if (tipo === 'pdf') datos = await (await import('../export/modeloPdf')).generarModeloPdf(r, listas, { ...logos, img3d });
-        else {
-          const im = await import('../export/imagenes');
-          const v = await im.vistasPng(r, true, img3d?.apaisada ?? img3d?.caja).catch(() => ({} as { planta?: Uint8Array; seccion?: Uint8Array }));
-          const fr = (r.fotos ?? []).find(x => x.zona === 'FRENTE') ?? r.fotos?.[0];
-          const frente = fr ? await im.fotoConTrazas(r, fr).catch(() => null) : null;
-          datos = await mx.generarModeloXlsx(r, listas, { ...logos, planta: v.planta, seccion: v.seccion, fs: (v as { fs?: Uint8Array }).fs, frente: frente ?? undefined, con3d: !!img3d?.caja && !!v.planta });
-        }
-        const { nombreModelo } = await import('../export/modelo');
-        const nombre = nombreModelo(r, tipo), mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF, t = tipo === 'xlsx' ? 'Excel' : 'PDF';
+        const { datos, nombre } = await generarModelo(tipo, img3d);
+        const mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF, t = tipo === 'xlsx' ? 'Excel' : 'PDF';
         const rp = rampaDe(r), aviso = !rp ? ' Ojo: sin cobertura (marque la rampa).' : '';
         const res = await entregar(datos, nombre, mime);
         if (res === 'tocar') { setListo({ datos, nombre, mime, tipo: `${t} del reporte modelo` }); setMsg(`Listo. Toque el botón para guardar o enviar.${aviso}`); return; }
@@ -677,10 +857,10 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       }
       const plantilla = await fetch(`./plantilla/formato.${tipo}`).then(x => { if (!x.ok) throw new Error('No se encontró la plantilla'); return x.arrayBuffer(); });
       let aviso = '';
-      const vistas = tipo === 'xlsx' ? await (await import('../export/imagenes')).vistasPng(r, false, img3d?.caja).catch(e => ({ errores: [String(e)] } as { errores: string[]; planta?: undefined; seccion?: undefined })) : null;
+      const vistas = tipo === 'xlsx' ? await (await import('../export/imagenes')).vistasPng(r, false, img3d?.caja, listas).catch(e => ({ errores: [String(e)] } as { errores: string[]; planta?: undefined; seccion?: undefined })) : null;
       if (vistas && r.familias.some(f => f.dip != null && f.dipdir != null) && (!vistas.planta || !vistas.seccion))
         aviso = ` Ojo: el Excel salió sin ${!vistas.planta && !vistas.seccion ? 'las vistas' : !vistas.planta ? 'la vista en planta' : 'la vista en sección'}${vistas.errores?.length ? ` (${vistas.errores.join('; ')})` : '; revise azimut, ancho y alto'}.`;
-      const datos = tipo === 'xlsx' ? await (await import('../export/xlsx')).generarXlsx(r, plantilla, vistas ?? {}) : await (await import('../export/pdf')).generarPdf(r, plantilla, img3d);
+      const datos = tipo === 'xlsx' ? await (await import('../export/xlsx')).generarXlsx(r, plantilla, vistas ?? {}, listas) : await (await import('../export/pdf')).generarPdf(r, plantilla, img3d, listas);
       const nombre = nombreArchivo(r, tipo), mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF;
       const res = await entregar(datos, nombre, mime);
       if (res === 'tocar') { setListo({ datos, nombre, mime, tipo: tipo === 'xlsx' ? 'Excel' : 'PDF' }); setMsg(`Listo. Toque el botón para guardar o enviar el ${tipo === 'xlsx' ? 'Excel' : 'PDF'}.${aviso}`); return; }
@@ -694,7 +874,27 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsg(`No se pudo generar: ${m}`);
     }
   };
-  return (
+  return (<>
+    <section className="tarjeta">
+      <h3>Color de la letra <small className="tenue">con qué color se llenan los reportes</small></h3>
+      <div className="segmentos">
+        <button type="button" aria-pressed={color === 'azul'} className={color === 'azul' ? 'sel' : ''} onClick={() => { ponerTinta('azul'); setColor('azul'); }}>Azul (lapicero)</button>
+        <button type="button" aria-pressed={color === 'negro'} className={color === 'negro' ? 'sel' : ''} onClick={() => { ponerTinta('negro'); setColor('negro'); }}>Negro</button>
+      </div>
+      <p className="tenue">Use Negro si la impresora no tiene tinta azul. Queda guardado para los siguientes reportes.</p>
+    </section>
+    <section className="tarjeta enviar-carpeta">
+      <h3>📤 Enviar a la carpeta MAPEOS <small className="tenue">OneDrive · 08 Geomecánica</small></h3>
+      <p className="tenue">{urlCarpeta
+        ? <>Con un toque manda el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
+        : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
+      <button className="btn primario grande" onClick={enviarCarpeta}>📤 Enviar reporte, base de datos y fotos</button>
+      {msgE && <p className="tenue" role="status">{msgE}</p>}
+      {listoVarios && <button className="btn primario grande" onClick={async () => {
+        const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);
+        setListoVarios(null); setMsgE(res === 'tocar' ? 'El celular no abrió el menú. Vuelva a tocar Enviar.' : `${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${x.resumen}`);
+      }}>📤 Enviar los {listoVarios.archivos.length} archivos</button>}
+    </section>
     <section className="tarjeta">
       <h3>1 · Formato AESA <small className="tenue">el reporte de siempre, sin combinar</small></h3>
       <div className="rejilla2">
@@ -714,7 +914,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       {onEnviar && <button className="btn" onClick={() => onEnviar(r)}>☁️ Enviar este mapeo {listas.puenteUrl ? "al Centro de Control" : "al panel"}</button>}
       <p className="tenue">Funciona sin señal. En el celular se abre el menú para guardar o enviar por WhatsApp o correo.</p>
     </section>
-  );
+  </>);
 }
 
 const ICONOS: Record<string, string> = { cab: '📋', rmr: '🪨', q: '🔢', est: '🧭', cond: '📝', sos: '🔩', fir: '✍️', ia: '💡', res: '📄' };

@@ -55,3 +55,17 @@ describe('Exportación', () => {
     expect(out.byteLength).toBeGreaterThan(10000);
   });
 });
+
+describe('Red estereográfica', () => {
+  it('la intersección de dos planos cae sobre ambos y el polo queda opuesto al buzamiento', async () => {
+    const { interseccion, normalPlano, trendPlunge } = await import('./estereo');
+    const a = { dip: 53, dipdir: 31 }, b = { dip: 71, dipdir: 231 };
+    const x = interseccion(a, b)!;
+    const R = Math.PI / 180, v = [Math.sin(x[0] * R) * Math.cos(x[1] * R), Math.cos(x[0] * R) * Math.cos(x[1] * R), -Math.sin(x[1] * R)];
+    for (const p of [a, b]) { const n = normalPlano(p.dip, p.dipdir); expect(Math.abs(n[0]! * v[0]! + n[1]! * v[1]! + n[2]! * v[2]!)).toBeLessThan(1e-9); }
+    expect(x[1]).toBeGreaterThanOrEqual(0);
+    const [tr, pl] = trendPlunge(normalPlano(53, 31));      // polo: rumbo opuesto al dip dir, inclinación 90 − dip
+    expect(Math.round(tr)).toBe(211); expect(Math.round(pl)).toBe(37);
+    expect(interseccion(a, a)).toBeNull();
+  });
+});

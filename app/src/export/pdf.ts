@@ -1,9 +1,11 @@
 // Llena el PDF del formato oficial en blanco escribiendo en las posiciones exactas de cada celda.
 // Las posiciones (mapa-celdas.json) se midieron sobre el mismo PDF que genera la plantilla Excel.
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import type { FotoZona, Reporte } from '../model';
+import type { FotoZona, Listas, Reporte } from '../model';
+import { vistaEstereo } from './estereo';
 import { casillas } from './datos';
 import MAPA from './mapa-celdas.json';
+import { tinta } from './tinta';
 import { alargar, colorFamilia, rotulos, textoFamilia } from '../ia/anotacion';
 import { aPuntos, vistaPlanta, vistaSeccion, type Vista } from './croquis';
 import { COLOR_CAE, COLOR_RIESGO, analizarCunas, fsTxt, graficoFS, resumen, tablaCunas, vistaCunas } from './cunas2d';
@@ -11,7 +13,8 @@ import { calcular } from '../calc';
 import type { Imagenes3D } from './imagenes3d';
 import { hojaCunas3D, plantaConPerspectiva } from './hoja3d';
 
-const TINTA = rgb(0.05, 0.2, 0.62); // azul lapicero, como en los reportes llenados a mano
+// azul lapicero, como en los reportes llenados a mano; negro si así se eligió (impresora sin azul)
+const tintaRgb = () => (tinta() === 'negro' ? rgb(0, 0, 0) : rgb(0.05, 0.2, 0.62));
 const celdas = MAPA.celdas as unknown as Record<string, [number, number, number, number]>;
 
 /** Quita lo que la fuente estándar (WinAnsi) no puede dibujar. */
@@ -36,11 +39,13 @@ function escribir(page: PDFPage, font: PDFFont, rect: [number, number, number, n
   const ancho = x1 - x0, alto = y1 - y0;
   const t = limpiar(valor);
   if (multilinea) {
-    for (let size = 7; size >= 4.5; size -= 0.5) { // proporcional al texto impreso del formato
+    // proporcional al texto impreso del formato; si el texto es largo se parte en renglones y la letra baja hasta que entre
+    // en el recuadro (mínimo 3.5 pt: debajo de eso ya no se lee impreso)
+    for (let size = 7; size >= 3.5; size -= 0.25) {
       const lineas = partirLineas(t, font, size, ancho);
       const lh = size * 1.18;
-      if (lineas.length * lh <= alto + 2 || size <= 4.5) {
-        lineas.forEach((l, i) => page.drawText(l, { x: x0, y: y1 - size - i * lh + 1, size, font, color: TINTA }));
+      if (lineas.length * lh <= alto + 2 || size <= 3.5) {
+        lineas.forEach((l, i) => page.drawText(l, { x: x0, y: y1 - size - i * lh + 1, size, font, color: tintaRgb() }));
         return;
       }
     }
@@ -50,18 +55,18 @@ function escribir(page: PDFPage, font: PDFFont, rect: [number, number, number, n
   while (size > 4 && font.widthOfTextAtSize(t, size) > ancho + 1) size -= 0.25;
   const w = font.widthOfTextAtSize(t, size);
   const x = alinear === 'centro' ? x0 + (ancho - w) / 2 : x0;
-  page.drawText(t, { x, y: y0 + (alto - size * 0.7) / 2, size, font, color: TINTA });
+  page.drawText(t, { x, y: y0 + (alto - size * 0.7) / 2, size, font, color: tintaRgb() });
 }
 
 /** `img3d`: imágenes de la vista 3D (solo en el navegador); sin ellas sale la planta 2D y no va la hoja 3D. */
-export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array, img3d?: Imagenes3D | null): Promise<Uint8Array> {
+export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array, img3d?: Imagenes3D | null, listas?: Partial<Listas>): Promise<Uint8Array> {
   const doc = await PDFDocument.load(plantilla);
   const page = doc.getPage(0);
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  const { casillas: cs, marcas } = casillas(r);
+  const { casillas: cs, marcas } = casillas(r, listas);
   const izquierda = new Set(['labor', 'supervisor', 'condicion', 'observaciones', 'indicaciones', 'otroLong']);
   for (const c of cs) {
-    const rect = celdas[c.clave];
+    const rect = celdas[c.clave] ?? (c.clave === 'cobertura' ? celdas.labor : undefined);
     if (!rect) continue;
     const izq = izquierda.has(c.clave) || c.clave.startsWith('firma') || c.clave.endsWith('_indicacion');
     const valor = typeof c.valor === 'number' ? String(c.valor) : c.valor;
@@ -70,6 +75,13 @@ export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array
       const dato = valor.replace(/^(Nombre|Fecha):\s*/, '');
       const [x0, y0, x1, y1] = rect;
       escribir(page, font, [x0 + 30, y0, x1, y1], dato, false, 'izq');
+    } else if (c.clave === 'cobertura') {
+      // la cobertura va en la fila de la labor, en recuadros como ANCHO y ALTO: rótulo en negrita + valor
+      const [, y0, x1, y1] = celdas.labor!, xa = 299.9, xb = 348.1, neg = await doc.embedFont(StandardFonts.HelveticaBold);
+      for (const x of [xa, xb]) page.drawLine({ start: { x, y: y0 - 0.9 }, end: { x, y: y1 + 0.9 }, thickness: 0.5, color: rgb(0, 0, 0) });
+      const rot = 'COBERTURA (m)', tam = 5, w = neg.widthOfTextAtSize(rot, tam);
+      page.drawText(rot, { x: xa + (xb - xa - w) / 2, y: y0 + (y1 - y0 - tam * 0.7) / 2, size: tam, font: neg, color: rgb(0, 0, 0) });
+      escribir(page, font, [xb + 1, y0, x1 - 1, y1], valor.replace(/^COBERTURA \(m\):\s*/, ''), false, 'centro');
     } else if (c.clave === 'otroLong') {
       const [x0, y0, x1, y1] = rect;
       escribir(page, font, [x0 + 18, y0, x1, y1], valor.replace(/^OTRO:\s*/, ''), false, 'izq');
@@ -79,10 +91,10 @@ export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array
     const rect = celdas[m.clave];
     if (!rect) continue;
     const [x0, y0, x1, y1] = rect;
-    page.drawEllipse({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, xScale: Math.max(6, (x1 - x0) / 2 - 1.5), yScale: Math.max(3.2, (y1 - y0) / 2 + 0.6), borderColor: TINTA, borderWidth: 0.9 });
+    page.drawEllipse({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, xScale: Math.max(6, (x1 - x0) / 2 - 1.5), yScale: Math.max(3.2, (y1 - y0) / 2 + 0.6), borderColor: tintaRgb(), borderWidth: 0.9 });
   }
   const negrita = await doc.embedFont(StandardFonts.HelveticaBold);
-  await croquis(doc, page, font, negrita, r, img3d);
+  await croquis(doc, page, font, negrita, r, img3d, listas);
   if (img3d) await hojaCunas3D(doc, font, negrita, r, img3d);
   anexoCunas(doc, font, negrita, r);
   await anexoFotos(doc, font, r);
@@ -168,15 +180,15 @@ export function dibujarVista(page: PDFPage, font: PDFFont, negrita: PDFFont, vis
 export const rmrDe = (r: Reporte) => { const z = calcular(r).zonas; return { HI: z.HI.total, CORONA: z.CORONA.total, HD: z.HD.total }; };
 
 /** Vista planta y vista sección en los recuadros del formato. La sección va en dos: ANTES del desatado
- *  (sin sostener, con las cuñas y su riesgo) y DESPUÉS (con shotcrete y pernos, con su FS). */
-async function croquis(doc: PDFDocument, page: PDFPage, font: PDFFont, negrita: PDFFont, r: Reporte, img3d?: Imagenes3D | null) {
+ *  (sin sostener, con las cuñas y su riesgo) y la RED ESTEREOGRÁFICA con su lectura (orientación de cada estructura respecto al eje). */
+async function croquis(doc: PDFDocument, page: PDFPage, font: PDFFont, negrita: PDFFont, r: Reporte, img3d?: Imagenes3D | null, listas?: Partial<Listas>) {
   const rmr = rmrDe(r), Hp = page.getHeight();
   // Recuadros medidos en la plantilla (puntos, y hacia abajo): planta x 20–300, sección x 300–574, y 398–615.
   // Vista planta: la perspectiva 3D antes del desatado con la planta chica en la esquina (o la planta 2D si no hay 3D).
   const pl = vistaPlanta(r, rmr, false);
   if (img3d?.caja) await plantaConPerspectiva(doc, page, font, negrita, r, rmr, img3d.caja, [21, 399, 299, 614]);
   else if (pl) dibujarVista(page, font, negrita, pl, [21, 399, 299, 614]);
-  const antes = vistaCunas(r, rmr, 'antes', 135 / 214), despues = vistaCunas(r, rmr, 'despues', 135 / 214);
+  const antes = vistaCunas(r, rmr, 'antes', 135 / 214), despues = vistaEstereo(r, 135 / 214, 135, listas); // a la derecha: red estereográfica y datos clave
   if (antes && despues) {
     page.drawRectangle({ x: 300.6, y: Hp - 614.4, width: 272.8, height: 215.8, color: rgb(1, 1, 1) }); // tapa el contorno impreso
     dibujarVista(page, font, negrita, antes, [301, 399, 436.6, 614]);

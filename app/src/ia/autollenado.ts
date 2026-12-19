@@ -29,7 +29,9 @@ export function jvDeFamilias(fams: Familia[]): number | null {
 
 export function completar(r: Reporte, o: { soloDerivados?: boolean; rehacer?: boolean } = {}): Reporte {
   const sug = new Set(r.sugeridos ?? []);
-  const libre = (clave: string, vacio: boolean) => vacio || sug.has(clave);
+  // lo que el usuario escribió o borró a mano (r.manual) no se vuelve a llenar solo, aunque quede vacío
+  const man = new Set(r.manual ?? []);
+  const libre = (clave: string, vacio: boolean) => !man.has(clave) && (vacio || sug.has(clave));
   let n: Reporte = r, cambio = false;
   const poner = (parche: Partial<Reporte>, clave: string) => { n = { ...n, ...parche }; sug.add(clave); cambio = true; };
 
@@ -37,14 +39,16 @@ export function completar(r: Reporte, o: { soloDerivados?: boolean; rehacer?: bo
   if (h && h !== r.hasta && libre('hasta', !r.hasta.trim())) poner({ hasta: h }, 'hasta');
 
   const jf = jvDeFamilias(r.familias);
+  const ponerRmr = (id: 'espaciamiento' | 'persistencia' | 'rqd', v: number) => {
+    if (ZONAS.every(z => n.rmr[z][id] === v) || !libre(`rmr.${id}`, ZONAS.every(z => n.rmr[z][id] == null))) return;
+    const rmr = { ...n.rmr }; for (const z of ZONAS) rmr[z] = { ...rmr[z], [id]: v };
+    poner({ rmr }, `rmr.${id}`);
+  };
+  if (jf != null && jf !== r.jv && libre('jv', r.jv == null)) poner({ jv: jf }, 'jv');
+  // el puntaje de RQD sigue al RQD que realmente se usa: el escrito en campo o el del Jv vigente (el de las familias o el del usuario)
+  const rqdEf = n.rqdManual ?? (n.jv != null ? rqdDesdeJv(n.jv) : null);
+  if (rqdEf != null) ponerRmr('rqd', puntajeRqd(rqdEf));
   if (jf != null) {
-    if (jf !== r.jv && libre('jv', r.jv == null)) poner({ jv: jf }, 'jv');
-    const ponerRmr = (id: 'espaciamiento' | 'persistencia' | 'rqd', v: number) => {
-      if (ZONAS.every(z => n.rmr[z][id] === v) || !libre(`rmr.${id}`, ZONAS.every(z => n.rmr[z][id] == null))) return;
-      const rmr = { ...n.rmr }; for (const z of ZONAS) rmr[z] = { ...rmr[z], [id]: v };
-      poner({ rmr }, `rmr.${id}`);
-    };
-    ponerRmr('rqd', puntajeRqd(rqdDesdeJv(jf)));
     const esp = r.familias.filter(f => f.abrev !== 'F' && f.abrev !== 'V' && f.espaciamiento != null && f.espaciamiento > 0).map(f => f.espaciamiento!);
     ponerRmr('espaciamiento', pEsp(Math.min(...esp)));
     const nSD = r.familias.filter(f => f.abrev !== 'F' && f.abrev !== 'V').length;

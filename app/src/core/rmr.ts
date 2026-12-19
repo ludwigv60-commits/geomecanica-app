@@ -73,6 +73,26 @@ export function puntajeRqd(rqd: number): number {
   return 3;
 }
 
+/** Parámetros que se miden con un número (los demás son categorías). `max` = mayor puntaje del formato. */
+export const DATO_MEDIDO: Partial<Record<ParamId, { unidad: string; min: number; max: number }>> = {
+  ucs: { unidad: 'MPa', min: 0, max: 400 }, rqd: { unidad: '%', min: 0, max: 100 }, espaciamiento: { unidad: 'm', min: 0, max: 20 },
+  persistencia: { unidad: 'm', min: 0, max: 100 }, abertura: { unidad: 'mm', min: 0, max: 200 },
+};
+export const puntajeMax = (id: ParamId) => Math.max(...PARAMETROS.find(p => p.id === id)!.clases.map(c => c.puntaje));
+
+/** Puntaje RMR89 de un dato medido, con las clases impresas en el formato (el dato se guarda aparte: no es el puntaje). */
+export function puntajeDeDato(id: ParamId, v: number): number | null {
+  if (!Number.isFinite(v) || v < 0) return null;
+  switch (id) {
+    case 'ucs': return v > 250 ? 15 : v >= 100 ? 12 : v >= 50 ? 7 : v >= 25 ? 4 : v >= 5 ? 2 : v >= 1 ? 1 : 0;
+    case 'rqd': return v > 100 ? null : puntajeRqd(v);
+    case 'espaciamiento': return v > 2 ? 20 : v >= 0.6 ? 15 : v >= 0.2 ? 10 : v >= 0.06 ? 8 : 5;
+    case 'persistencia': return v < 1 ? 6 : v < 3 ? 4 : v < 10 ? 2 : v <= 20 ? 1 : 0;
+    case 'abertura': return v === 0 ? 6 : v < 0.1 ? 5 : v <= 1 ? 4 : v <= 5 ? 1 : 0;
+    default: return null;
+  }
+}
+
 /** Tipos de roca de la leyenda del formato. */
 export type TipoRoca = 'I/II' | 'III-A' | 'III-B' | 'IV' | 'V';
 export const TIPOS: { tipo: TipoRoca; min: number; max: number; color: string; texto: string }[] = [

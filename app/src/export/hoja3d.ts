@@ -1,12 +1,12 @@
 // Hoja A4 "VISTA 3D DE CUÑAS · ANTES DEL DESATADO": la perspectiva lateral grande, la planta, la vista desde la
 // labor, la sección del frente, los indicadores de riesgo, las estructuras y la lectura del análisis.
-// Todo medido para una sola hoja A4 vertical (595 × 842 pt). También: la vista planta del formato con la
-// perspectiva 3D y la planta chica en una esquina.
+// Todo medido para una sola hoja A4 vertical (595 × 842 pt). También: la vista planta del formato, con la
+// planta en un panel a la izquierda y la perspectiva 3D a la derecha.
 import { rgb, type PDFDocument, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import type { Reporte } from '../model';
 import { calcular } from '../calc';
 import { TIPOS } from '../core/rmr';
-import { familiasMedidas, vistaPlanta, dd3, type RmrZonas } from './croquis';
+import { familiasMedidas, fraccionPlanta, vistaPlanta, dd3, type RmrZonas } from './croquis';
 import { COLOR_CAE, COLOR_RIESGO, analizarCunas, fsTxt, resumen, vistaCunas } from './cunas2d';
 import { dibujarVista, hex, limpiar, partirLineas, rmrDe } from './pdf';
 import type { Imagenes3D } from './imagenes3d';
@@ -30,18 +30,28 @@ function imagenEn(page: PDFPage, im: PDFImage, [x0, y0, x1, y1]: Caja) {
   return [x, y, x + w, y + h] as Caja;
 }
 
-/** Recuadro de la VISTA PLANTA del formato: perspectiva 3D (antes del desatado) con la planta chica arriba a la izquierda. */
+/** Recuadro de la VISTA PLANTA del formato: la planta en un panel propio a la izquierda (a todo el alto, con la labor
+ *  larga) y la perspectiva 3D (antes del desatado) a la derecha. */
 export async function plantaConPerspectiva(doc: PDFDocument, page: PDFPage, font: PDFFont, negrita: PDFFont, r: Reporte, rmr: RmrZonas, img: Uint8Array, caja: Caja) {
-  const im = await embeber(doc, img), [x0, y0, x1, y1] = imagenEn(page, im, caja), H = page.getHeight();
-  const w = x1 - x0, h = y1 - y0, ih = h * 0.56, iw = Math.min(w * 0.44, ih * 1.25), ins: Caja = [x0 + 3, y0 + 3, x0 + 3 + iw, y0 + 3 + ih];
-  redondo(page, ins, 3, { relleno: '#FFFFFF', borde: '#7F8A97', ancho: 0.5, opac: 0.96 });
-  const mini = vistaPlanta(r, rmr, true, true);
-  if (mini) dibujarVista(page, font, negrita, mini, [ins[0] + 1, ins[1] + 7, ins[2] - 1, ins[3] - 1]);
-  page.drawText('PLANTA', { x: ins[0] + 3, y: H - ins[1] - 6, size: 5.2, font: negrita, color: hex(NAVY) });
-  const t = limpiar('PERSPECTIVA 3D · ANTES DEL DESATADO'), tw = negrita.widthOfTextAtSize(t, 5);
-  void font;
-  redondo(page, [x1 - tw - 9, y1 - 11, x1 - 3, y1 - 3], 3, { relleno: '#FFFFFF', opac: 0.9, borde: '#9E1B1B', ancho: 0.4 });
-  page.drawText(t, { x: x1 - tw - 6, y: H - y1 + 5, size: 5, font: negrita, color: hex('#9E1B1B') });
+  const [x0, y0, x1, y1] = caja, H = page.getHeight(), xm = x0 + (x1 - x0) * fraccionPlanta(x1 - x0, y1 - y0);
+  page.drawRectangle({ x: x0, y: H - y1, width: x1 - x0, height: y1 - y0, color: hex('#FFFFFF') }); // tapa la cuadrícula de la plantilla
+  const im = await embeber(doc, img), [, , ix1, iy1] = imagenEn(page, im, [xm + 1, y0 + 1, x1 - 1, y1 - 1]);
+  const mini = vistaPlanta(r, rmr, true, true, (xm - x0 - 4) / (y1 - y0 - 12));
+  if (mini) dibujarVista(page, font, negrita, mini, [x0 + 2, y0 + 10, xm - 2, y1 - 2]);
+  page.drawLine({ start: { x: xm, y: H - y0 }, end: { x: xm, y: H - y1 }, thickness: 0.5, color: hex('#7F8A97') });
+  page.drawText('PLANTA', { x: x0 + 4, y: H - y0 - 7.5, size: 5.2, font: negrita, color: hex(NAVY) });
+  // rótulo y, justo debajo, una leyenda simple de los colores de las cuñas
+  const ley: [string, string][] = [[COLOR_CAE, 'Cae'], [COLOR_RIESGO.ALTO, 'Alto'], [COLOR_RIESGO.MEDIO, 'Medio'], [COLOR_RIESGO.BAJO, 'Bajo'], ['#9A9DA3', 'Roca']];
+  const tl = 4.4, anchoLey = ley.reduce((a, [, n]) => a + 5.5 + font.widthOfTextAtSize(n, tl) + 5, 0) - 5;
+  const t = limpiar('PERSPECTIVA 3D'), tw = negrita.widthOfTextAtSize(t, 5), wCaja = Math.max(tw, anchoLey) + 8;
+  redondo(page, [ix1 - wCaja - 3, iy1 - 19, ix1 - 3, iy1 - 3], 3, { relleno: '#FFFFFF', opac: 0.92, borde: '#9E1B1B', ancho: 0.4 });
+  page.drawText(t, { x: ix1 - 3 - wCaja + 4, y: H - iy1 + 13, size: 5, font: negrita, color: hex('#9E1B1B') });
+  let lx = ix1 - 3 - wCaja + 4;
+  for (const [c, n] of ley) {
+    page.drawRectangle({ x: lx, y: H - iy1 + 5.2, width: 4, height: 4, color: hex(c), borderColor: hex('#333333'), borderWidth: 0.25 });
+    page.drawText(n, { x: lx + 5.5, y: H - iy1 + 5.6, size: tl, font, color: hex('#111111') });
+    lx += 5.5 + font.widthOfTextAtSize(n, tl) + 5;
+  }
 }
 
 /** Hoja A4 completa de la vista 3D. */

@@ -21,3 +21,17 @@ export async function entregaNativa(datos: Uint8Array, nombre: string, _tipo: st
   catch { /* el usuario cerró el menú: el archivo igual quedó guardado */ }
   return 'compartido';
 }
+
+/** Varios archivos de una vez (paquete para la carpeta de OneDrive): se guardan en Documentos/LK Geomecanica/<carpeta>
+ *  y se abre UN solo menú de compartir con todos, para elegir OneDrive y la carpeta. */
+export async function entregaNativaVarios(archivos: { datos: Uint8Array; nombre: string }[], carpeta: string): Promise<void> {
+  const uris: string[] = [];
+  for (const a of archivos) {
+    const data = base64(a.datos);
+    await Filesystem.writeFile({ path: `LK Geomecanica/${carpeta}/${a.nombre}`, data, directory: Directory.Documents, recursive: true }).catch(() => {});
+    const { uri } = await Filesystem.writeFile({ path: `compartir/${carpeta}/${a.nombre}`, data, directory: Directory.Cache, recursive: true });
+    uris.push(uri);
+  }
+  try { await Share.share({ title: carpeta, files: uris, dialogTitle: 'Enviar a OneDrive (carpeta MAPEOS)' }); }
+  catch { /* el usuario cerró el menú: los archivos igual quedaron guardados en Documentos */ }
+}

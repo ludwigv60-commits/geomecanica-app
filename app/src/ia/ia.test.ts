@@ -108,3 +108,18 @@ describe('Anotación de fotos', () => {
     expect(simplificar(arco)!.length).toBeGreaterThan(5);
   });
 });
+
+describe('Jv escrito o borrado a mano', () => {
+  it('el autollenado no lo repone, y el puntaje de RQD sigue al Jv del usuario', async () => {
+    const { completar } = await import('./autollenado');
+    const base = { ...nuevoReporte(), familias: [{ abrev: 'SD', dip: 50, dipdir: 30, espaciamiento: 0.3 }, { abrev: 'SD', dip: 30, dipdir: 290, espaciamiento: 0.2 }] };
+    const auto = completar(base, { soloDerivados: true });
+    expect(auto.jv).toBe(8.3);                                   // 1/0.3 + 1/0.2
+    expect(auto.rmr.CORONA.rqd).toBe(17);                        // RQD 87.6 %
+    const borrado = completar({ ...auto, jv: null, manual: ['jv'], sugeridos: (auto.sugeridos ?? []).filter(x => x !== 'jv') }, { soloDerivados: true });
+    expect(borrado.jv).toBeNull();                               // se queda vacío: no se bloquea ni se repone
+    const propio = completar({ ...borrado, jv: 20 }, { soloDerivados: true });
+    expect(propio.jv).toBe(20);
+    expect(propio.rmr.CORONA.rqd).toBe(8);                       // RQD 49 % → clase 25–50 %
+  });
+});

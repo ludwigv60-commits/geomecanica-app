@@ -1,10 +1,11 @@
 // REPORTE MODELO: une el formato PRT-JS-CLD-16 con la ficha VG (caracterización geomecánica de la supervisión):
 // progresivas, cobertura, Q de Barton con Q' y GSI, RMR básico y corregido, descripción geológica con los códigos
 // S-L-T-R-F-A-W de cada estructura, vistas, sostenimiento y firmas. Lo usan el PDF y el Excel del reporte modelo.
-import { NOMBRE_ZONA, PARAMETROS, ZONAS, type ParamId, type Zona } from '../core/rmr';
+import { DATO_MEDIDO, NOMBRE_ZONA, PARAMETROS, ZONAS, type ParamId, type Zona } from '../core/rmr';
 import { claseQ, redondear } from '../core/q';
 import { cobertura, rampaDe } from '../core/cobertura';
 import { calcular } from '../calc';
+import { lineasSostenimiento } from './datos';
 import { redactarCondicion } from '../ia/redaccion';
 import type { Familia, Listas, Reporte } from '../model';
 
@@ -55,7 +56,7 @@ export function datosModelo(r: Reporte, listas?: Partial<Listas>) {
     const qp = c.rqd != null && q.jn && q.jr != null && q.ja ? (Math.max(10, c.rqd) / q.jn) * (q.jr / q.ja) : null;
     return {
       zona: z, nombre: NOMBRE_ZONA[z], litologia: r.litologia[z],
-      params: PARAMETROS.map(par => ({ id: par.id, nombre: par.nombre, puntaje: p[par.id] ?? null, clase: par.clases.find(k => k.puntaje === p[par.id])?.etiqueta ?? '' })),
+      params: PARAMETROS.map(par => ({ id: par.id, nombre: par.nombre, puntaje: p[par.id] ?? null, clase: par.clases.find(k => k.puntaje === p[par.id])?.etiqueta ?? (r.rmrDato?.[z]?.[par.id] != null ? `${r.rmrDato[z]![par.id]} ${DATO_MEDIDO[par.id]?.unidad ?? ''} (medido)` : p[par.id] != null ? 'Valor intermedio' : '') })),
       basico: cz.basico, ajuste: r.ajuste[z], total: cz.total, tipo: cz.tipo,
       rqd: c.rqd, jn: q.jn, jr: q.jr, ja: q.ja, jw: q.jw, srf: q.srf,
       q: cz.q, qPrima: qp != null ? redondear(qp) : null, gsi: qp != null && qp > 0 ? Math.round(9 * Math.log(qp) + 44) : null,
@@ -87,7 +88,7 @@ export function datosModelo(r: Reporte, listas?: Partial<Listas>) {
     cobertura: cob, zonas, rqd: c.rqd, jv: r.jv,
     rmrFinal: c.rmrFinal, tipoFinal: tipo, estructuras, propuesta: c.propuesta,
     formacion: lit, macizo: r.condicion || redactarCondicion(r, c), discontinuidades: discont,
-    sostenimiento: r.sostenimiento.filter(Boolean), tipoSostenimiento: tipo ? `ST - ${tipo.replace('-', ' ')}` : '',
+    sostenimiento: lineasSostenimiento(r), tipoSostenimiento: tipo ? `ST - ${tipo.replace('-', ' ')}` : '',
     observaciones: r.observaciones, verificacion: r.verificacion, adicionales: r.adicionales, firmas: r.firmas,
   };
 }

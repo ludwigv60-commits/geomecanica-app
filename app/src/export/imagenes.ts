@@ -1,9 +1,10 @@
 // Vistas planta y sección como imágenes PNG (para el Excel), dibujadas igual que en la app y el PDF.
-import type { FotoZona, Reporte } from '../model';
+import type { FotoZona, Listas, Reporte } from '../model';
+import { vistaEstereo } from './estereo';
 import { alargar, colorFamilia, rotulos, textoFamilia } from '../ia/anotacion';
 import { calcular } from '../calc';
-import { vistaPlanta, vistaSeccion, type Vista } from './croquis';
-import { vistaCunas } from './cunas2d';
+import { fraccionPlanta, vistaPlanta, vistaSeccion, type Vista } from './croquis';
+import { COLOR_CAE, COLOR_RIESGO, vistaCunas } from './cunas2d';
 
 /** Recuadros del formato .xlsx (A37:L55 y M37:X55) medidos en píxeles de Excel. */
 export const CAJA_PLANTA = { w: 565, h: 418 }, CAJA_SECCION = { w: 555, h: 418 };
@@ -48,22 +49,27 @@ async function lienzoAPng(w: number, h: number, pinta: (ctx: CanvasRenderingCont
 }
 
 /** `modelo`: vistas para la hoja única del reporte modelo (sección compacta, cajas de esa hoja). */
-/** Perspectiva 3D (JPEG) con la planta chica arriba a la izquierda, del tamaño w × h (px). */
+/** Planta en un panel a la izquierda y perspectiva 3D (JPEG) a la derecha, del tamaño w × h (px). Mismo reparto que el PDF. */
 async function plantaConPerspectivaPng(r: Reporte, rmr: Partial<Record<'HI' | 'CORONA' | 'HD', number | null>>, img: Uint8Array, w: number, h: number): Promise<Uint8Array> {
   const bm = await createImageBitmap(new Blob([img as BlobPart], { type: 'image/jpeg' }));
   return lienzoAPng(w, h, ctx => {
-    const k = Math.min(w / bm.width, h / bm.height), iw = bm.width * k, ih = bm.height * k, x0 = (w - iw) / 2, y0 = (h - ih) / 2;
-    ctx.drawImage(bm, x0, y0, iw, ih);
-    const ihI = ih * 0.56, iwI = Math.min(iw * 0.44, ihI * 1.25), xi = x0 + 6, yi = y0 + 6;
-    ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.strokeStyle = '#7F8A97'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(xi, yi, iwI, ihI, 8); ctx.fill(); ctx.stroke();
-    const mini = vistaPlanta(r, rmr, true, true);
-    if (mini) dibujarCanvas(ctx, mini, xi + 2, yi + 14, iwI - 4, ihI - 16);
-    ctx.fillStyle = '#0D2A6B'; ctx.font = `700 ${Math.round(ihI * 0.06)}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'left'; ctx.fillText('PLANTA', xi + 8, yi + ihI * 0.075);
+    const xm = Math.round(w * fraccionPlanta(w, h)), wd = w - xm - 4, hd = h - 4;
+    const k = Math.min(wd / bm.width, hd / bm.height), iw = bm.width * k, ih = bm.height * k;
+    ctx.drawImage(bm, xm + 2 + (wd - iw) / 2, 2 + (hd - ih) / 2, iw, ih);
+    const tt = Math.round(h * 0.045);
+    const mini = vistaPlanta(r, rmr, true, true, (xm - 8) / (h - tt - 8));
+    if (mini) dibujarCanvas(ctx, mini, 4, tt + 4, xm - 8, h - tt - 8);
+    ctx.strokeStyle = '#7F8A97'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xm, 0); ctx.lineTo(xm, h); ctx.stroke();
+    ctx.fillStyle = '#0D2A6B'; ctx.font = `700 ${Math.round(h * 0.034)}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'left'; ctx.fillText('PLANTA', 8, h * 0.042);
+    // leyenda simple de los colores de las cuñas, abajo a la derecha de la perspectiva
+    const ley: [string, string][] = [[COLOR_CAE, 'Cae'], [COLOR_RIESGO.ALTO, 'Alto'], [COLOR_RIESGO.MEDIO, 'Medio'], [COLOR_RIESGO.BAJO, 'Bajo'], ['#9A9DA3', 'Roca']];
+    const tl = Math.round(h * 0.03); ctx.font = `${tl}px Helvetica, Arial, sans-serif`;
+    let lx = w - 8 - ley.reduce((a, [, n]) => a + tl * 1.3 + ctx.measureText(n).width + tl, 0);
+    for (const [c, n] of ley) { ctx.fillStyle = c; ctx.fillRect(lx, h - tl * 1.6, tl, tl); ctx.fillStyle = '#111111'; ctx.fillText(n, lx + tl * 1.3, h - tl * 0.75); lx += tl * 1.3 + ctx.measureText(n).width + tl; }
   });
 }
 
-export async function vistasPng(r: Reporte, modelo = false, img3d?: Uint8Array): Promise<{ planta?: Uint8Array; seccion?: Uint8Array; fs?: Uint8Array; errores?: string[] }> {
+export async function vistasPng(r: Reporte, modelo = false, img3d?: Uint8Array, listas?: Partial<Listas>): Promise<{ planta?: Uint8Array; seccion?: Uint8Array; fs?: Uint8Array; errores?: string[] }> {
   const z = calcular(r).zonas, rmr = { HI: z.HI.total, CORONA: z.CORONA.total, HD: z.HD.total };
   const out: { planta?: Uint8Array; seccion?: Uint8Array; fs?: Uint8Array; errores?: string[] } = {};
   const err = (q: string, e: unknown) => { (out.errores ??= []).push(`${q}: ${e instanceof Error ? e.message : String(e)}`); };
@@ -76,8 +82,8 @@ export async function vistasPng(r: Reporte, modelo = false, img3d?: Uint8Array):
     if (pl && !out.planta) out.planta = await lienzoAPng(wP, hP, ctx => dibujarCanvas(ctx, pl, 0, 0, wP, hP));
   } catch (e) { err('planta', e); }
   try {
-    const a = vistaCunas(r, rmr, 'antes', (wS / 2) / hS, false, 280), d = vistaCunas(r, rmr, 'despues', (wS / 2) / hS, false, 280);
-    if (a && d) out.seccion = await lienzoAPng(wS, hS, ctx => {   // antes | después del sostenimiento
+    const a = vistaCunas(r, rmr, 'antes', (wS / 2) / hS, false, 280), d = vistaEstereo(r, (wS / 2) / hS, 280, listas);
+    if (a && d) out.seccion = await lienzoAPng(wS, hS, ctx => {   // antes del desatado | red estereográfica y datos clave
       dibujarCanvas(ctx, a, 0, 0, wS / 2, hS); dibujarCanvas(ctx, d, wS / 2, 0, wS / 2, hS);
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k; ctx.beginPath(); ctx.moveTo(wS / 2, 0); ctx.lineTo(wS / 2, hS); ctx.stroke();
     });
@@ -115,6 +121,6 @@ export async function fotoConTrazas(r: Reporte, f: FotoZona, maxLado = 1600): Pr
       ctx.fillStyle = '#000'; ctx.fillText(t, 0, 0); ctx.restore();
     }
   }
-  const b = await new Promise<Blob | null>(ok => cv.toBlob(ok, 'image/jpeg', 0.9));
+  const b = await new Promise<Blob | null>(ok => cv.toBlob(ok, 'image/jpeg', 0.95));
   return b ? new Uint8Array(await b.arrayBuffer()) : null;
 }
