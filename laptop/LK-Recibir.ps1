@@ -27,6 +27,7 @@ try {
   try { $r = Invoke-RestMethod -Uri ($url + $sep + 'accion=pendientes') -UseBasicParsing -TimeoutSec 90 }
   catch { exit }  # sin internet: se intenta en la siguiente vuelta, sin llenar el registro
   if (-not $r.ok) { Log "El puente respondió: $($r.error)"; exit }
+  if ($null -eq $r.archivos) { exit }  # puente sin la función nueva todavía
   $lista = @($r.archivos)
   if ($lista.Count -eq 0) { exit }
 
