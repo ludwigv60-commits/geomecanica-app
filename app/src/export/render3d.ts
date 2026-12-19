@@ -69,7 +69,7 @@ export function crearVista(canvas: HTMLCanvasElement, esc: Escena3, o: { tema?: 
     const solido = m.opac >= 0.9;
     const mat = new THREE.MeshStandardMaterial({
       color: m.color, vertexColors: !!m.colores, transparent: !solido, opacity: m.opac, side: THREE.DoubleSide, depthWrite: solido, roughness: solido ? 0.55 : 0.92, metalness: 0.04,
-      emissive: new THREE.Color(m.colores ? '#000000' : m.color), emissiveIntensity: m.brillo ?? (solido ? 0 : 0.08), flatShading: solido, polygonOffset: true, polygonOffsetFactor: solido ? 1 : 2, polygonOffsetUnits: 1,
+      emissive: new THREE.Color(m.colores ? '#000000' : m.color), emissiveIntensity: m.brillo ?? (solido ? 0 : 0.08), flatShading: solido, polygonOffset: true, polygonOffsetFactor: m.id === 'pared' ? 4 : solido ? 1 : 2, polygonOffsetUnits: 1,
     });
     const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = solido ? 0 : 2;
     grupo(m.capa).add(mesh);

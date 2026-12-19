@@ -138,12 +138,12 @@ export function escena3d(r: Reporte, rmr: RmrZonas, opc: { tramos?: number } = {
     const pos: number[] = [], col: number[] = [], nz = Math.max(6, Math.round(L / 0.2));
     const cz = { HI: rgb(colorTipo(rmr.HI ?? rmr.CORONA)), CORONA: rgb(colorTipo(rmr.CORONA ?? rmr.HI ?? rmr.HD)), HD: rgb(colorTipo(rmr.HD ?? rmr.CORONA)) };
     const zonaDe = (p: P) => (p[1] > H * 0.62 && Math.abs(p[0]) < B * 0.42 ? cz.CORONA : p[0] < 0 ? cz.HI : cz.HD);
-    const vtx = (p: P, z: number) => { pos.push(p[0], p[1], z); const k = 0.72 + 0.42 * ruido(p[0] * 2.3, p[1] * 2.3, z * 2.3) + 0.12 * ruido(p[0] * 9, p[1] * 9, z * 9) - 0.06; const c = zonaDe(p); col.push(c[0] * k, c[1] * k, c[2] * k); };
+    const vtx = (p: P, z: number) => { pos.push(p[0], p[1], z); const k = 0.72 + 0.42 * ruido(p[0] * 2.3, p[1] * 2.3, z * 2.3) + 0.12 * ruido(p[0] * 9, p[1] * 9, z * 9) - 0.06; const c = zonaDe(p); const cl = (x: number) => 0.55 + 0.45 * x * k; col.push(cl(c[0]), cl(c[1]), cl(c[2])); }; // tono claro del tipo de roca: las cuñas resaltan encima
     for (let i = 0; i + 1 < real.length; i++) for (let j = 0; j < nz; j++) {
       const p = real[i]!, q = real[i + 1]!, z0 = (L * j) / nz, z1 = (L * (j + 1)) / nz;
       vtx(p, z0); vtx(q, z0); vtx(q, z1); vtx(p, z0); vtx(q, z1); vtx(p, z1);
     }
-    mallas.push({ id: 'pared', capa: 'labor', pos, color: '#FFFFFF', opac: 0.16, colores: col }); // casi transparente: adentro ya no hay roca
+    mallas.push({ id: 'pared', capa: 'labor', pos, color: '#FFFFFF', opac: 0.96, colores: col }); // roca del macizo entre las cuñas: sin huecos en blanco (adentro sigue vacío: es solo la superficie)
     const piso: number[] = [], x0 = real[0]![0], x1 = real.at(-1)![0];
     tri(piso, [x0, 0, 0], [x1, 0, 0], [x1, 0, L]); tri(piso, [x0, 0, 0], [x1, 0, L], [x0, 0, L]);
     mallas.push({ id: 'piso', capa: 'labor', pos: piso, color: '#8C8478', opac: 0.22 });
