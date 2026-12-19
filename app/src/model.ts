@@ -66,6 +66,8 @@ export interface Reporte {
   verificacion: Record<(typeof ITEMS_VERIF)[number], Verif>;
   observaciones: string;
   sostenimiento: string[];
+  marcasSost?: string[];     // casillas de la tabla de sostenimiento marcadas a mano (claves de export/datos OPCIONES_SOST); sin dato = según las indicaciones
+  zonasPerno?: Zona[];       // dónde va el perno (intersecciones: solo corona y un hastial); vacío = toda la sección
   ordenFilas: 'menorPrimero' | 'mayorPrimero';
   adicionales: { fecha: string; hora: string; nombre: string; indicacion: string }[];
   firmas: { rol: string; nombre: string; fecha: string }[];

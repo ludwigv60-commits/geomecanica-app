@@ -5,6 +5,7 @@ import { DATO_MEDIDO, NOMBRE_ZONA, PARAMETROS, ZONAS, type ParamId, type Zona } 
 import { claseQ, redondear } from '../core/q';
 import { cobertura, rampaDe } from '../core/cobertura';
 import { calcular } from '../calc';
+import { lineasSostenimiento } from './datos';
 import { redactarCondicion } from '../ia/redaccion';
 import type { Familia, Listas, Reporte } from '../model';
 
@@ -87,7 +88,7 @@ export function datosModelo(r: Reporte, listas?: Partial<Listas>) {
     cobertura: cob, zonas, rqd: c.rqd, jv: r.jv,
     rmrFinal: c.rmrFinal, tipoFinal: tipo, estructuras, propuesta: c.propuesta,
     formacion: lit, macizo: r.condicion || redactarCondicion(r, c), discontinuidades: discont,
-    sostenimiento: r.sostenimiento.filter(Boolean), tipoSostenimiento: tipo ? `ST - ${tipo.replace('-', ' ')}` : '',
+    sostenimiento: lineasSostenimiento(r), tipoSostenimiento: tipo ? `ST - ${tipo.replace('-', ' ')}` : '',
     observaciones: r.observaciones, verificacion: r.verificacion, adicionales: r.adicionales, firmas: r.firmas,
   };
 }

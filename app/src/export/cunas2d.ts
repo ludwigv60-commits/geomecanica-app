@@ -348,7 +348,10 @@ export function vistaCunas(r: Reporte, rmr: RmrZonas, modo: 'antes' | 'despues',
   const vistos: Record<number, number> = {};
   for (const l of a.lineas) {
     const st = estilo(l.fam);
-    if (l.fam.abrev !== 'SD') { for (const [p, q] of tramos(l.a, l.b, marco, real, 200)) prims.push({ t: 'poly', pts: [p, q], borde: st.borde, ancho: st.ancho, opac: 1 }); continue; }
+    if (l.fam.abrev !== 'SD') {
+      for (const [p, q] of tramos(l.a, l.b, marco, real, 200)) prims.push({ t: 'poly', pts: [p, q], borde: st.borde, ancho: st.ancho, opac: 1 });
+      continue;
+    }
     const k = (vistos[l.fam.n] = (vistos[l.fam.n] ?? 0) + 1);
     if (k % 4 === 1) for (const [p, q] of tramos(l.a, l.b, marco, zonaPol, 200)) prims.push({ t: 'poly', pts: [p, q], borde: '#B98C88', ancho: 0.15 });
     for (const [p, q] of tramos(l.a, l.b, zonaPol, real, 200)) prims.push({ t: 'poly', pts: [p, q], borde: '#5B4636', ancho: 0.22, opac: 1 });
@@ -376,6 +379,8 @@ export function vistaCunas(r: Reporte, rmr: RmrZonas, modo: 'antes' | 'despues',
   prims.push({ t: 'poly', pts: limite, borde: '#0B1A2A', ancho: 0.45, trazos: [2, 1.4] });
   prims.push({ t: 'poly', pts: seccionTeorica(B, H).pts, borde: '#666666', ancho: 0.4, trazos: [2.2, 1.6] });
   prims.push({ t: 'poly', pts: real, borde: '#000000', ancho: 0.85 });
+  // dentro de la labor: fallas, vetas y contactos se proyectan sobre el frente con línea más suave y punteada
+  for (const l of a.lineas) if (l.fam.abrev !== 'SD') { const st = estilo(l.fam); for (const [p, q] of tramos(l.a, l.b, real, null, 200)) prims.push({ t: 'poly', pts: [p, q], borde: st.borde, ancho: st.ancho * 0.6, opac: 0.5, trazos: [1.4, 1.2] }); }
   prims.push({ t: 'poly', pts: [real[0]!, real.at(-1)!], borde: '#000000', ancho: 0.6 });
   // sostenimiento (solo después)
   const sost = (r.sostenimiento ?? []).join(' ').toLowerCase();

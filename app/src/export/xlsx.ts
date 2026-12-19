@@ -1,6 +1,6 @@
 // Llena la plantilla oficial .xlsx tocando solo las celdas necesarias (logos, bordes y fórmulas quedan intactos).
 import JSZip from 'jszip';
-import type { Reporte } from '../model';
+import type { Listas, Reporte } from '../model';
 import { casillas } from './datos';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -44,12 +44,15 @@ async function agregarImagen(zip: JSZip, png: Uint8Array, nombre: string, [c0, r
   zip.file(dRuta, d);
 }
 
-export async function generarXlsx(r: Reporte, plantilla: ArrayBuffer | Uint8Array, vistas: { planta?: Uint8Array; seccion?: Uint8Array } = {}): Promise<Uint8Array> {
+export async function generarXlsx(r: Reporte, plantilla: ArrayBuffer | Uint8Array, vistas: { planta?: Uint8Array; seccion?: Uint8Array } = {}, listas?: Partial<Listas>): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(plantilla);
   const ruta = 'xl/worksheets/sheet1.xml';
   let xml = await zip.file(ruta)!.async('string');
-  const { casillas: cs, marcas } = casillas(r);
+  const { casillas: cs, marcas } = casillas(r, listas);
+  const cob = cs.find(c => c.clave === 'cobertura');
   for (const c of cs) {
+    if (c.clave === 'cobertura') continue; // va en la misma celda de la labor
+    if (c.clave === 'labor' && cob) { xml = texto(xml, c.celda, `${c.valor}          ${cob.valor}`); continue; }
     if (c.celda === 'K9') { xml = texto(xml, 'K9', String(c.valor)); continue; } // avance medido por topografía, no la fórmula Hasta − Desde
     if (c.formula) xml = valorDeFormula(xml, c.celda, c.valor);
     else if (typeof c.valor === 'number') xml = numero(xml, c.celda, c.valor);

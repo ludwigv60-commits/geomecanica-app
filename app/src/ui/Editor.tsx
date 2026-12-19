@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ABREVS, ITEMS_VERIF, migrar, type Familia, type Listas, type Reporte, type Verif } from '../model';
 import { rqdDesdeJv } from '../core/rqd';
 import { completar, jvDeFamilias, pk } from '../ia/autollenado';
+import { OPCIONES_SOST, marcasAuto, textoZonasPerno } from '../export/datos';
 import { AJUSTES_ORIENTACION, DATO_MEDIDO, NOMBRE_ZONA, PARAMETROS, TIPOS, ZONAS, puntajeDeDato, puntajeMax, type ParamId, type Parametro, type Zona } from '../core/rmr';
 import { JA, JN, JR, JW, SRF, claseQ, type OpcionQ } from '../core/q';
 import { calcular } from '../calc';
@@ -410,6 +411,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
               <button className="btn mini" onClick={() => set('sostenimiento', r.sostenimiento.filter((_, j) => j !== i))}>×</button></div>
           ))}
           <button className="btn mini" onClick={() => set('sostenimiento', [...r.sostenimiento, ''])}>+ Línea</button>
+          <TablaSost r={r} setR={setR} />
         </section>
         <section className="tarjeta">
           <h3>Condición geomecánica</h3>
@@ -551,6 +553,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
                 <button className="btn mini" onClick={() => set('sostenimiento', r.sostenimiento.filter((_, j) => j !== i))}>×</button></div>
             ))}
             <button className="btn mini" onClick={() => set('sostenimiento', [...r.sostenimiento, ''])}>+ Línea</button>
+            <TablaSost r={r} setR={setR} />
           </section>
         </Seccion>
 
@@ -656,6 +659,28 @@ function SelectorRmr({ par, clase, pts, dato, on, onDato }: { par: Parametro; cl
 }
 /** Línea de texto que crece sola: si el texto no entra en un renglón baja al siguiente dentro del mismo recuadro
  *  (no se corta ni se esconde). Enter no agrega saltos: cada indicación es una línea del formato. */
+/** Tabla de sostenimiento del formato: sale marcada según el tipo de roca y las indicaciones; el ingeniero puede cambiar cada marca. */
+function TablaSost({ r, setR }: { r: Reporte; setR: (f: (p: Reporte) => Reporte) => void }) {
+  const auto = marcasAuto(r).claves, mias = r.marcasSost, claves = mias ?? auto;
+  const alternar = (k: string) => setR(p => { const base = p.marcasSost ?? marcasAuto(p).claves; return { ...p, marcasSost: base.includes(k) ? base.filter(x => x !== k) : [...base, k] }; });
+  const zonas = r.zonasPerno ?? [];
+  const zona = (z: Zona) => setR(p => { const a = p.zonasPerno ?? []; const n = a.includes(z) ? a.filter(x => x !== z) : [...a, z]; return { ...p, zonasPerno: n.length ? n : undefined }; });
+  const txtZona = textoZonasPerno(r.zonasPerno);
+  return <div className="tabla-sost">
+    <h4>Tabla de sostenimiento del formato <span className="sugerido">{mias ? 'Marcado por usted' : 'Según tipo de roca'}</span></h4>
+    <p className="tenue">Toque para marcar o quitar. Puede marcar más de una (por ejemplo, en intersecciones).</p>
+    {OPCIONES_SOST.map(g => <div key={g.grupo} className="ts-grupo"><span className="ts-nombre">{g.grupo}</span>
+      <div className="ts-ops">{g.opciones.map(o => <button key={o.clave} type="button" aria-pressed={claves.includes(o.clave)} className={claves.includes(o.clave) ? 'sel' : ''} onClick={() => alternar(o.clave)}>{o.corto}</button>)}</div></div>)}
+    {mias && <button className="btn mini" onClick={() => setR(p => ({ ...p, marcasSost: undefined }))}>↺ Volver a lo del tipo de roca</button>}
+    <div className="ts-grupo"><span className="ts-nombre">Perno en</span>
+      <div className="ts-ops">
+        <button type="button" aria-pressed={!txtZona} className={!txtZona ? 'sel' : ''} onClick={() => setR(p => ({ ...p, zonasPerno: undefined }))}>Toda la sección</button>
+        {([['CORONA', 'Corona'], ['HI', 'Hastial izq.'], ['HD', 'Hastial der.']] as [Zona, string][]).map(([z, n]) => <button key={z} type="button" aria-pressed={!!txtZona && zonas.includes(z)} className={txtZona && zonas.includes(z) ? 'sel' : ''} onClick={() => zona(z)}>{n}</button>)}
+      </div></div>
+    {txtZona && <p className="tenue">En las indicaciones del formato saldrá: “{txtZona}”.</p>}
+  </div>;
+}
+
 function LineaLarga({ valor, on }: { valor: string; on: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const t = ref.current; if (!t) return; t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; }, [valor]);
@@ -755,7 +780,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       const vistas = tipo === 'xlsx' ? await (await import('../export/imagenes')).vistasPng(r, false, img3d?.caja, listas).catch(e => ({ errores: [String(e)] } as { errores: string[]; planta?: undefined; seccion?: undefined })) : null;
       if (vistas && r.familias.some(f => f.dip != null && f.dipdir != null) && (!vistas.planta || !vistas.seccion))
         aviso = ` Ojo: el Excel salió sin ${!vistas.planta && !vistas.seccion ? 'las vistas' : !vistas.planta ? 'la vista en planta' : 'la vista en sección'}${vistas.errores?.length ? ` (${vistas.errores.join('; ')})` : '; revise azimut, ancho y alto'}.`;
-      const datos = tipo === 'xlsx' ? await (await import('../export/xlsx')).generarXlsx(r, plantilla, vistas ?? {}) : await (await import('../export/pdf')).generarPdf(r, plantilla, img3d, listas);
+      const datos = tipo === 'xlsx' ? await (await import('../export/xlsx')).generarXlsx(r, plantilla, vistas ?? {}, listas) : await (await import('../export/pdf')).generarPdf(r, plantilla, img3d, listas);
       const nombre = nombreArchivo(r, tipo), mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF;
       const res = await entregar(datos, nombre, mime);
       if (res === 'tocar') { setListo({ datos, nombre, mime, tipo: tipo === 'xlsx' ? 'Excel' : 'PDF' }); setMsg(`Listo. Toque el botón para guardar o enviar el ${tipo === 'xlsx' ? 'Excel' : 'PDF'}.${aviso}`); return; }

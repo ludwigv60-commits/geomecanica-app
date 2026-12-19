@@ -403,3 +403,12 @@ details.ajuste[open] > summary::after { content:'▾'; }
 .jv-propio span { flex:1; }
 .fila .linea-larga { flex:1; min-width:0; resize:none; overflow:hidden; line-height:1.3; min-height:46px; }
 .fila:has(.linea-larga) { align-items:flex-start; }
+
+/* Tabla de sostenimiento marcable */
+.tabla-sost { margin-top:14px; padding-top:12px; border-top:1px solid var(--borde); }
+.tabla-sost h4 { margin:0 0 4px; font-size:14px; }
+.ts-grupo { display:flex; align-items:center; gap:8px; margin:8px 0; }
+.ts-nombre { flex:0 0 72px; font-size:12px; font-weight:700; opacity:.7; }
+.ts-ops { display:flex; flex-wrap:wrap; gap:6px; flex:1; }
+.ts-ops button { min-height:40px; padding:0 12px; border-radius:20px; border:1px solid var(--borde); background:transparent; color:var(--txt); font:inherit; font-size:13px; font-weight:600; }
+.ts-ops button.sel { background:var(--sel); color:var(--selt); border-color:var(--sel); }

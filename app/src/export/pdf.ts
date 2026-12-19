@@ -61,10 +61,10 @@ export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array
   const doc = await PDFDocument.load(plantilla);
   const page = doc.getPage(0);
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  const { casillas: cs, marcas } = casillas(r);
+  const { casillas: cs, marcas } = casillas(r, listas);
   const izquierda = new Set(['labor', 'supervisor', 'condicion', 'observaciones', 'indicaciones', 'otroLong']);
   for (const c of cs) {
-    const rect = celdas[c.clave];
+    const rect = celdas[c.clave] ?? (c.clave === 'cobertura' ? celdas.labor : undefined);
     if (!rect) continue;
     const izq = izquierda.has(c.clave) || c.clave.startsWith('firma') || c.clave.endsWith('_indicacion');
     const valor = typeof c.valor === 'number' ? String(c.valor) : c.valor;
@@ -73,6 +73,10 @@ export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array
       const dato = valor.replace(/^(Nombre|Fecha):\s*/, '');
       const [x0, y0, x1, y1] = rect;
       escribir(page, font, [x0 + 30, y0, x1, y1], dato, false, 'izq');
+    } else if (c.clave === 'cobertura') {
+      // la cobertura va en la misma fila de la labor, a la derecha
+      const [, y0, x1, y1] = celdas.labor!;
+      escribir(page, font, [x1 - 150, y0, x1 - 3, y1], valor, false, 'centro');
     } else if (c.clave === 'otroLong') {
       const [x0, y0, x1, y1] = rect;
       escribir(page, font, [x0 + 18, y0, x1, y1], valor.replace(/^OTRO:\s*/, ''), false, 'izq');
@@ -171,7 +175,7 @@ export function dibujarVista(page: PDFPage, font: PDFFont, negrita: PDFFont, vis
 export const rmrDe = (r: Reporte) => { const z = calcular(r).zonas; return { HI: z.HI.total, CORONA: z.CORONA.total, HD: z.HD.total }; };
 
 /** Vista planta y vista sección en los recuadros del formato. La sección va en dos: ANTES del desatado
- *  (sin sostener, con las cuñas y su riesgo) y la RED ESTEREOGRÁFICA con la cobertura y los datos clave. */
+ *  (sin sostener, con las cuñas y su riesgo) y la RED ESTEREOGRÁFICA con su lectura (orientación de cada estructura respecto al eje). */
 async function croquis(doc: PDFDocument, page: PDFPage, font: PDFFont, negrita: PDFFont, r: Reporte, img3d?: Imagenes3D | null, listas?: Partial<Listas>) {
   const rmr = rmrDe(r), Hp = page.getHeight();
   // Recuadros medidos en la plantilla (puntos, y hacia abajo): planta x 20–300, sección x 300–574, y 398–615.

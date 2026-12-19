@@ -125,9 +125,9 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   put(fc, 0, cF - 1, 'Amarillo: diaclasas · rojo: fallas', { tam: 5, i: true });
   put(fc, cF, 23, rec.con3d ? `${d.labor || 'Labor'} · ${d.desde || '—'} a ${d.hasta || '—'} · cuñas por riesgo a lo largo del avance; planta (norte arriba) a la izquierda` : `${d.labor || 'Labor'}${d.azimut != null ? ` · Az ${Math.round(d.azimut)}°` : ''} · fallas, vetas y contactos en su posición`, { tam: 5.2, i: true });
 
-  // ---- sección antes del desatado (riesgo por colores) | red estereográfica con la cobertura y los datos clave ----
+  // ---- sección antes del desatado (riesgo por colores) | red estereográfica con su lectura (orientación de cada estructura respecto al eje) ----
   const b0 = fc + 1, s0 = b0 + 1, s1 = s0 + 13, sc = s1 + 1;
-  alto(b0, b0, 12); banda(b0, 0, 11, 'SECCIÓN · ANTES DEL DESATADO'); banda(b0, 12, 23, 'RED ESTEREOGRÁFICA · COBERTURA');
+  alto(b0, b0, 12); banda(b0, 0, 11, 'SECCIÓN · ANTES DEL DESATADO'); banda(b0, 12, 23, 'RED ESTEREOGRÁFICA');
   alto(s0, s1, 11);
   put(s0, 0, 23, rec.seccion || rec.pdf?.seccion ? '' : 'Falta ancho, alto o estructuras', { tam: 6 }, s1);
   if (rec.seccion || rec.pdf?.seccion) L.imagen(rec.seccion, 'png', [0, s0, 24, s1 + 1], rec.pdf?.seccion);
