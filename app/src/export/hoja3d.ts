@@ -40,9 +40,18 @@ export async function plantaConPerspectiva(doc: PDFDocument, page: PDFPage, font
   if (mini) dibujarVista(page, font, negrita, mini, [x0 + 2, y0 + 10, xm - 2, y1 - 2]);
   page.drawLine({ start: { x: xm, y: H - y0 }, end: { x: xm, y: H - y1 }, thickness: 0.5, color: hex('#7F8A97') });
   page.drawText('PLANTA', { x: x0 + 4, y: H - y0 - 7.5, size: 5.2, font: negrita, color: hex(NAVY) });
-  const t = limpiar('PERSPECTIVA 3D · ANTES DEL DESATADO'), tw = negrita.widthOfTextAtSize(t, 5);
-  redondo(page, [ix1 - tw - 9, iy1 - 11, ix1 - 3, iy1 - 3], 3, { relleno: '#FFFFFF', opac: 0.9, borde: '#9E1B1B', ancho: 0.4 });
-  page.drawText(t, { x: ix1 - tw - 6, y: H - iy1 + 5, size: 5, font: negrita, color: hex('#9E1B1B') });
+  // rótulo y, justo debajo, una leyenda simple de los colores de las cuñas
+  const ley: [string, string][] = [[COLOR_CAE, 'Cae'], [COLOR_RIESGO.ALTO, 'Alto'], [COLOR_RIESGO.MEDIO, 'Medio'], [COLOR_RIESGO.BAJO, 'Bajo'], ['#9A9DA3', 'Roca']];
+  const tl = 4.4, anchoLey = ley.reduce((a, [, n]) => a + 5.5 + font.widthOfTextAtSize(n, tl) + 5, 0) - 5;
+  const t = limpiar('PERSPECTIVA 3D'), tw = negrita.widthOfTextAtSize(t, 5), wCaja = Math.max(tw, anchoLey) + 8;
+  redondo(page, [ix1 - wCaja - 3, iy1 - 19, ix1 - 3, iy1 - 3], 3, { relleno: '#FFFFFF', opac: 0.92, borde: '#9E1B1B', ancho: 0.4 });
+  page.drawText(t, { x: ix1 - 3 - wCaja + 4, y: H - iy1 + 13, size: 5, font: negrita, color: hex('#9E1B1B') });
+  let lx = ix1 - 3 - wCaja + 4;
+  for (const [c, n] of ley) {
+    page.drawRectangle({ x: lx, y: H - iy1 + 5.2, width: 4, height: 4, color: hex(c), borderColor: hex('#333333'), borderWidth: 0.25 });
+    page.drawText(n, { x: lx + 5.5, y: H - iy1 + 5.6, size: tl, font, color: hex('#111111') });
+    lx += 5.5 + font.widthOfTextAtSize(n, tl) + 5;
+  }
 }
 
 /** Hoja A4 completa de la vista 3D. */

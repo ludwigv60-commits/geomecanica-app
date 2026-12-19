@@ -116,7 +116,7 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   const cF = asp < 0.95 ? 7 : asp < 1.2 ? 9 : 12;            // columnas de la foto
   const anchoF = cF * L.anchoDe(0), filasF = Math.min(15, Math.max(12, Math.round(anchoF / asp / 11)));
   const f0 = 33, f1 = f0 + filasF - 1, fc = f1 + 1;
-  alto(32, 32, 12); banda(32, 0, cF - 1, 'FOTOGRAFÍA DEL FRENTE'); banda(32, cF, 23, rec.con3d ? 'VISTA PLANTA · PERSPECTIVA 3D (ANTES DEL DESATADO)' : 'VISTA PLANTA');
+  alto(32, 32, 12); banda(32, 0, cF - 1, 'FOTOGRAFÍA DEL FRENTE'); banda(32, cF, 23, rec.con3d ? 'VISTA PLANTA · PERSPECTIVA 3D' : 'VISTA PLANTA');
   alto(f0, f1, 11);
   put(f0, 0, cF - 1, rec.frente || rec.pdf?.frente ? '' : 'Sin fotografía del frente', { tam: 6 }, f1);
   put(f0, cF, 23, rec.planta || rec.pdf?.planta ? '' : 'Falta azimut y estructuras', { tam: 6 }, f1);

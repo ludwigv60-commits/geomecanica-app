@@ -4,7 +4,7 @@ import { vistaEstereo } from './estereo';
 import { alargar, colorFamilia, rotulos, textoFamilia } from '../ia/anotacion';
 import { calcular } from '../calc';
 import { fraccionPlanta, vistaPlanta, vistaSeccion, type Vista } from './croquis';
-import { vistaCunas } from './cunas2d';
+import { COLOR_CAE, COLOR_RIESGO, vistaCunas } from './cunas2d';
 
 /** Recuadros del formato .xlsx (A37:L55 y M37:X55) medidos en píxeles de Excel. */
 export const CAJA_PLANTA = { w: 565, h: 418 }, CAJA_SECCION = { w: 555, h: 418 };
@@ -61,6 +61,11 @@ async function plantaConPerspectivaPng(r: Reporte, rmr: Partial<Record<'HI' | 'C
     if (mini) dibujarCanvas(ctx, mini, 4, tt + 4, xm - 8, h - tt - 8);
     ctx.strokeStyle = '#7F8A97'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xm, 0); ctx.lineTo(xm, h); ctx.stroke();
     ctx.fillStyle = '#0D2A6B'; ctx.font = `700 ${Math.round(h * 0.034)}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'left'; ctx.fillText('PLANTA', 8, h * 0.042);
+    // leyenda simple de los colores de las cuñas, abajo a la derecha de la perspectiva
+    const ley: [string, string][] = [[COLOR_CAE, 'Cae'], [COLOR_RIESGO.ALTO, 'Alto'], [COLOR_RIESGO.MEDIO, 'Medio'], [COLOR_RIESGO.BAJO, 'Bajo'], ['#9A9DA3', 'Roca']];
+    const tl = Math.round(h * 0.03); ctx.font = `${tl}px Helvetica, Arial, sans-serif`;
+    let lx = w - 8 - ley.reduce((a, [, n]) => a + tl * 1.3 + ctx.measureText(n).width + tl, 0);
+    for (const [c, n] of ley) { ctx.fillStyle = c; ctx.fillRect(lx, h - tl * 1.6, tl, tl); ctx.fillStyle = '#111111'; ctx.fillText(n, lx + tl * 1.3, h - tl * 0.75); lx += tl * 1.3 + ctx.measureText(n).width + tl; }
   });
 }
 

@@ -138,7 +138,7 @@ export function escena3d(r: Reporte, rmr: RmrZonas, opc: { tramos?: number } = {
     const pos: number[] = [], col: number[] = [], nz = Math.max(6, Math.round(L / 0.2));
     const cz = { HI: rgb(colorTipo(rmr.HI ?? rmr.CORONA)), CORONA: rgb(colorTipo(rmr.CORONA ?? rmr.HI ?? rmr.HD)), HD: rgb(colorTipo(rmr.HD ?? rmr.CORONA)) };
     const zonaDe = (p: P) => (p[1] > H * 0.62 && Math.abs(p[0]) < B * 0.42 ? cz.CORONA : p[0] < 0 ? cz.HI : cz.HD);
-    const vtx = (p: P, z: number) => { pos.push(p[0], p[1], z); const k = 0.72 + 0.42 * ruido(p[0] * 2.3, p[1] * 2.3, z * 2.3) + 0.12 * ruido(p[0] * 9, p[1] * 9, z * 9) - 0.06; const c = zonaDe(p); const cl = (x: number) => 0.55 + 0.45 * x * k; col.push(cl(c[0]), cl(c[1]), cl(c[2])); }; // tono claro del tipo de roca: las cuñas resaltan encima
+    const vtx = (p: P, z: number) => { pos.push(p[0], p[1], z); const k = 0.72 + 0.42 * ruido(p[0] * 2.3, p[1] * 2.3, z * 2.3) + 0.12 * ruido(p[0] * 9, p[1] * 9, z * 9) - 0.06; const c = zonaDe(p); void c; const g = 0.5 + 0.24 * k; col.push(g, g, g * 1.02); }; // gris de roca (el usuario lo pidió gris, no del color del tipo): las cuñas resaltan encima
     for (let i = 0; i + 1 < real.length; i++) for (let j = 0; j < nz; j++) {
       const p = real[i]!, q = real[i + 1]!, z0 = (L * j) / nz, z1 = (L * (j + 1)) / nz;
       vtx(p, z0); vtx(q, z0); vtx(q, z1); vtx(p, z0); vtx(q, z1); vtx(p, z1);
@@ -170,7 +170,7 @@ export function escena3d(r: Reporte, rmr: RmrZonas, opc: { tramos?: number } = {
     for (const z of [0, L]) lineas.push({ capa: 'influencia', pts: lim.map(p => P3(p, z)), color: '#2F6FB3', ancho: 1.6, trazos: true });
     const pos: number[] = [];
     for (let i = 0; i + 1 < lim.length; i++) { const p = lim[i]!, q = lim[i + 1]!; tri(pos, P3(p, 0), P3(q, 0), P3(q, L)); tri(pos, P3(p, 0), P3(q, L), P3(p, L)); }
-    mallas.push({ id: 'influencia', capa: 'influencia', pos, color: cRoca, opac: 0.1 }); // roca alrededor, del color de su tipo
+    mallas.push({ id: 'influencia', capa: 'influencia', pos, color: '#8A8F96', opac: 0.1 }); // roca alrededor, del color de su tipo
     const tope = lim.reduce((m, p) => (p[1] > m[1] ? p : m), lim[0]!);
     if (a0.zi) (guia('influencia', [tope[0], tope[1], L * 0.5], [tope[0], H + zC + 2.9, L * 0.5], '#1F4E8C'), rotulos.push({ capa: 'influencia', p: [tope[0], H + zC + 2.9, L * 0.5], s: `Zona de influencia ${Math.round(a0.zi.pct * 100)} % (${a0.zi.tipo})`, color: '#1F4E8C', tam: 0.9, fondo: '#FFFFFF' }));
   }
