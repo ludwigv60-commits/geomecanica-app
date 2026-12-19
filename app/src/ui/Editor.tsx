@@ -784,18 +784,19 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     const [{ listarReportes }, { fila, FILTRO_VACIO }, { excelDe }] = await Promise.all([import('../store'), import('../panel/centro'), import('../panel/vistas')]);
     const todos = (await listarReportes()).map(migrar);
     const base = await excelDe(todos.map(x => fila(x, listas)), FILTRO_VACIO);
-    // hora del envío en cada nombre: si reenvía el mismo reporte corregido, no choca con el archivo anterior de la carpeta
+    // nombre = LABOR + PK inicio a PK final (sin hora): si reenvía el mismo reporte corregido, reemplaza al de la carpeta.
+    // La base de datos sí lleva fecha y hora (cada celular tiene la suya).
     const hoy = new Date(), dd = (n: number) => String(n).padStart(2, '0');
     const f8 = `${hoy.getFullYear()}-${dd(hoy.getMonth() + 1)}-${dd(hoy.getDate())}`, hm = `${dd(hoy.getHours())}${dd(hoy.getMinutes())}`;
-    const raiz = pdf.nombre.replace(/\.pdf$/i, ''), sello = (n: string) => n.replace(/(\.[a-z0-9]+)$/i, `_${hm}$1`);
+    const raiz = pdf.nombre.replace(/\.pdf$/i, ''), sello = (n: string) => n; // mismo nombre = el reporte corregido reemplaza al anterior en la carpeta
     const archivos: ArchivoEnvio[] = [
       { datos: pdf.datos, nombre: sello(pdf.nombre), tipo: MIME_PDF }, { datos: xls.datos, nombre: sello(xls.nombre), tipo: MIME_XLSX },
-      { datos: base, nombre: `BASE_DE_DATOS_MAPEOS_${f8}_${hm}.xlsx`, tipo: MIME_XLSX },
+      { datos: base, nombre: `BASE DE DATOS MAPEOS ${f8} ${hm}.xlsx`, tipo: MIME_XLSX },
     ];
     setMsgE('Preparando las fotos en calidad completa…');
     const im = await import('../export/imagenes');
     for (const [i, ft] of (r.fotos ?? []).entries()) {
-      const z = String(ft.zona).replace(/[^\w]+/g, '_'), n = `${raiz}_foto${i + 1}_${z}_${hm}`;
+      const z = String(ft.zona).replace(/[^\w]+/g, ' '), n = `${raiz} foto${i + 1} ${z}`;
       archivos.push({ datos: bytesDeDataUrl(ft.data), nombre: `${n}.jpg`, tipo: MIME_JPG });
       const tr = await im.fotoConTrazas(r, ft, 8000).catch(() => null); // mismo tamaño que la original
       if (tr) archivos.push({ datos: tr, nombre: `${n}_con_trazas.jpg`, tipo: MIME_JPG });
