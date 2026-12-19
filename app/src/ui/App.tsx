@@ -77,7 +77,7 @@ export function App() {
       // APK: si el celular aún no tiene el puente al Centro, se pone solo el que viene de fábrica.
       if (!l.puenteUrl) { const u = await import('../export/autoenvio').then(m => m.puenteDeFabrica()).catch(() => null); if (u) { l = { ...l, puenteUrl: u }; await guardarListas(l).catch(() => {}); } }
       // APK: flujo de Power Automate de fábrica para enviar a la carpeta SharePoint (sin laptop ni Gmail).
-      if (!l.flujoUrl) { const u = await import('../export/onedrive').then(m => m.flujoDeFabrica()).catch(() => null); if (u) { l = { ...l, flujoUrl: u }; await guardarListas(l).catch(() => {}); } }
+      if (!l.flujoUrl) { const u = await import('../export/onedrive').then(async m => (await m.flujoDeFabrica()) ?? m.FLUJO_DEFECTO).catch(() => null); if (u) { l = { ...l, flujoUrl: u }; await guardarListas(l).catch(() => {}); } }
       setListas(l);
     });
     const alCambiarEnlace = () => { leerListas().then(aplicarEnlace).then(setListas); };

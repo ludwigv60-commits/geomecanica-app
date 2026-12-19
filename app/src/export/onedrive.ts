@@ -5,6 +5,9 @@
 // (datos-apk/flujo.txt, nunca en el repositorio) o se pega en ⚙️. Sigue aceptando el puente antiguo de Google.
 // Los archivos van tal cual (sin volver a comprimir las fotos).
 export const CARPETA_DEFECTO = 'MAPEOS LUDWIG';
+/** Flujo de Power Automate de la cuenta de la empresa que deja los archivos en 08 Geomecánica (decisión del usuario 19-dic: va
+ *  puesto en la app para que nadie tenga que pegar nada). Si alguien abusa, se regenera el disparador y se cambia aquí. */
+export const FLUJO_DEFECTO = 'https://default3e0289c2e3514c79998b8167c83a06.d3.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/00/workflows/e0bdfc297ee94154b8a8fb52a3775667/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=A1gaOGMXn0TsbKmJLQbFVuNLg5HdzFOeN_gSkVWI5RY';
 /** Máximo por envío (archivos sin codificar; base64 agrega ~33 %). Probado: 12 MB llegan bien al flujo. */
 export const LOTE = 12 * 1048576;
 /** ¿Es la URL de un flujo de Power Automate (y no el puente de Google)? */
