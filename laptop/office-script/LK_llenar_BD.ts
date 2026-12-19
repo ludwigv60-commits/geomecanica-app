@@ -43,7 +43,9 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
       const [y, m, d] = v.split("-").map(Number);
       v = (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000; // número de fecha de Excel
     }
-    cuerpo.getCell(i, c).setValue(v === null ? "" : v);
+    const celda = cuerpo.getCell(i, c);
+    celda.setValue(v === null ? "" : v);
+    if (h === "Fecha" && typeof v === "number") celda.setNumberFormat("dd/mm/yyyy"); // la fila vacía viene en General
   }
   const filaHoja = cuerpo.getCell(i, 0).getRowIndex() + 1;
   return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]})`;
