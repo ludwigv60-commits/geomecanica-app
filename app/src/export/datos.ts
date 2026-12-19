@@ -27,7 +27,7 @@ export function casillas(r: Reporte, listas?: Partial<Listas>): { casillas: Casi
     if (valor === null || valor === undefined || valor === '') return;
     out.push({ clave, celda, valor, ...extra });
   };
-  put('labor', 'F7', r.labor); put('cobertura', 'F7', textoCobertura(r, listas)); put('correlativo', 'U7', r.correlativo);
+  put('labor', 'F7', r.labor); put('cobertura', 'F7', textoCobertura(r, listas)); // el N° correlativo no se imprime en el formato (se pone a mano); queda solo en la app
   put('supervisor', 'E8', r.supervisor); put('ancho', 'O8', r.ancho); put('fecha', 'S8', fechaCorta(r.fecha)); put('turno', 'W8', r.turno);
   put('desde', 'C9', r.desde); put('hasta', 'F9', r.hasta); put('avance', 'K9', r.avance != null ? fmt(r.avance) : null);
   put('alto', 'O9', r.alto); put('azimut', 'S9', r.azimut != null ? `${Math.round(r.azimut)}°` : null); put('riesgo', 'W9', r.nivelRiesgo);
