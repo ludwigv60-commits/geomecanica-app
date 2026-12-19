@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ABREVS, ITEMS_VERIF, migrar, type Familia, type Listas, type Reporte, type Verif } from '../model';
 import { rqdDesdeJv } from '../core/rqd';
 import { completar, jvDeFamilias, pk } from '../ia/autollenado';
-import { AJUSTES_ORIENTACION, NOMBRE_ZONA, PARAMETROS, TIPOS, ZONAS, type ParamId, type Zona } from '../core/rmr';
+import { AJUSTES_ORIENTACION, DATO_MEDIDO, NOMBRE_ZONA, PARAMETROS, TIPOS, ZONAS, puntajeDeDato, puntajeMax, type ParamId, type Parametro, type Zona } from '../core/rmr';
 import { JA, JN, JR, JW, SRF, claseQ, type OpcionQ } from '../core/q';
 import { calcular } from '../calc';
 import { FotoIA } from './FotoIA';
@@ -38,6 +38,8 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   const [modo, setModo] = useState<'campo' | 'detalle'>(modoInicial ?? (inicial.importado ? 'detalle' : 'campo'));
   const [paso, setPaso] = useState(0);
   const [midiendoAz, setMidiendoAz] = useState(false);
+  const [errFam, setErrFam] = useState<Record<number, string | null>>({});
+  const [errAz, setErrAz] = useState(false);
   const c = useMemo(() => calcular(r), [r]);
   const riesgoIA = useMemo(() => { const x = riesgoPropuesto(r); return x ? { ...x, opcion: enLista(x.nivel, listas.riesgos) } : null; }, [r, listas.riesgos]);
   // Si el campo está vacío (o lo llenó la IA), se llena solo con el nivel que sale del análisis.
@@ -52,7 +54,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   useEffect(() => {
     if (r.importado) return;
     setR(p => encajarTipo(completar(p, { soloDerivados: true }), historial));
-  }, [r.desde, r.avance, JSON.stringify(r.familias)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r.desde, r.avance, r.jv, r.rqdManual, JSON.stringify(r.familias)]); // eslint-disable-line react-hooks/exhaustive-deps
   // Al cambiar el RMR, el Q o el tipo de roca (en cualquier ventana), el sostenimiento y la condición que puso
   // la app se rehacen solos; lo escrito a mano no se toca.
   useEffect(() => {
@@ -80,6 +82,18 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
     for (const zz of zs) rmr[zz] = { ...rmr[zz], [id]: v };
     return { ...p, rmr, sugeridos: quitar(p, `rmr.${id}`) };
   });
+  // Dato medido escrito a mano (ej. RQD 10 %): se guarda aparte del puntaje. `pts` = puntaje que le toca por la tabla del formato.
+  const ponerDato = (z: Zona, id: ParamId, dato: number | null, pts?: number) => setR(p => {
+    const zs = mismoEnZonas ? ZONAS : [z];
+    const rmr = { ...p.rmr }, rd: NonNullable<Reporte['rmrDato']> = { ...(p.rmrDato ?? {}) };
+    for (const zz of zs) {
+      const d = { ...(rd[zz] ?? {}) }; if (dato == null) delete d[id]; else d[id] = dato; rd[zz] = d;
+      if (pts != null) rmr[zz] = { ...rmr[zz], [id]: pts };
+    }
+    // el RQD medido es también el que entra al Q y al formato
+    const previo = p.rmrDato?.[z]?.rqd;
+    return { ...p, rmr, rmrDato: rd, ...(id !== 'rqd' ? {} : dato != null ? { rqdManual: dato } : previo != null && p.rqdManual === previo ? { rqdManual: null } : {}), sugeridos: quitar(p, `rmr.${id}`) };
+  });
   const ponerAjuste = (z: Zona, v: number) => setR(p => {
     const a = { ...p.ajuste };
     for (const zz of mismoEnZonas ? ZONAS : [z]) a[zz] = v;
@@ -103,7 +117,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   };
   const hechos = Object.values(listo).filter(Boolean).length, totalPasos = Object.keys(listo).length;
   const ir = (id: string) => { setAbierta(id); setTimeout(() => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
-  const cols = mismoEnZonas ? 'minmax(0,1.3fr) minmax(0,1fr)' : 'minmax(0,1.1fr) repeat(3, minmax(0,1fr))';
+  const cols = mismoEnZonas ? 'minmax(0,1fr)' : 'repeat(3, minmax(0,1fr))'; // el nombre del parámetro va arriba y los desplegables a todo el ancho (en el celular no se cortan)
   const toggleZonas = (
     <label className="interruptor"><input type="checkbox" checked={mismoEnZonas} onChange={e => setMismo(e.target.checked)} />
       Mismo valor en H.I., Corona y H.D.</label>
@@ -127,16 +141,14 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   );
   const tablaRmr = (<>
           {toggleZonas}
-          <div className="tabla-pts">
-            <div className="tp-cab" style={{ gridTemplateColumns: cols }}><span />{(mismoEnZonas ? ['Puntos'] : ZONAS.map(z => NOMBRE_ZONA[z])).map(t => <b key={t}>{t}</b>)}</div>
+          <div className={`tabla-pts una${mismoEnZonas ? '' : ' zonas3'}`}>
+            {!mismoEnZonas && <div className="tp-cab" style={{ gridTemplateColumns: cols }}>{ZONAS.map(z => <b key={z}>{NOMBRE_ZONA[z]}</b>)}</div>}
             {PARAMETROS.map(par => (
               <div key={par.id} className="tp-fila" style={{ gridTemplateColumns: cols }}>
                 <span className="tp-nom">{par.nombre}{par.id === 'rqd' && c.puntajeRqdSugerido != null && <em className="sugerido">Sugerido: {c.puntajeRqdSugerido}</em>}</span>
                 {(mismoEnZonas ? (['CORONA'] as Zona[]) : ZONAS).map(z => (
-                  <select key={z} className={sug(`rmr.${par.id}`)} value={r.rmr[z][par.id] ?? ''} onChange={e => e.target.value !== '' && ponerRmr(z, par.id, Number(e.target.value))}>
-                    <option value="">—</option>
-                    {par.clases.map(cl => <option key={cl.etiqueta} value={cl.puntaje}>{cl.puntaje} · {cl.etiqueta}</option>)}
-                  </select>
+                  <SelectorRmr key={z} par={par} clase={sug(`rmr.${par.id}`)} pts={r.rmr[z][par.id]} dato={r.rmrDato?.[z]?.[par.id]}
+                    on={v => ponerRmr(z, par.id, v)} onDato={(d, pts) => ponerDato(z, par.id, d, pts)} />
                 ))}
               </div>
             ))}
@@ -157,7 +169,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
           <section className="tarjeta">
             <h3>Cálculo de RQD · RQD = 115 − 3.3·Jv</h3>
             <div className="rejilla2">
-              <Campo t="N° fracturas por m³ (Jv)"><NumIn className={sug('jv')} valor={r.jv} on={v => set('jv', v)} /></Campo>
+              <Campo t="N° fracturas por m³ (Jv)"><NumIn className={sug('jv')} valor={r.jv} on={v => setR(p => ({ ...p, jv: v, manual: [...new Set([...(p.manual ?? []), 'jv'])], sugeridos: quitar(p, 'jv') }))} /></Campo>
               <Campo t="RQD (%)">
                 <select value={r.rqdManual != null ? 'otro' : 'jv'} onChange={e => set('rqdManual', e.target.value === 'otro' ? (c.rqd ?? 10) : null)}>
                   <option value="jv">{r.jv != null ? `Calculado con Jv: ${rqdDesdeJv(r.jv)} %` : 'Calculado con Jv'}</option>
@@ -165,6 +177,10 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
                 </select>
               </Campo>
             </div>
+            {(r.manual ?? []).includes('jv') && <div className="jv-propio">
+              <span>{r.jv == null ? 'Jv borrado: escriba su valor.' : 'Jv escrito por usted: se usa solo en este mapeo.'}{jvFam != null && r.jv !== jvFam ? ` Con los espaciados de las familias sale ${jvFam}.` : ''}</span>
+              {jvFam != null && <button type="button" className="btn mini" onClick={() => setR(p => ({ ...p, jv: jvFam, manual: (p.manual ?? []).filter(x => x !== 'jv'), sugeridos: [...new Set([...(p.sugeridos ?? []), 'jv'])] }))}>↺ Usar {jvFam}</button>}
+            </div>}
             {r.rqdManual != null && <div className="otro-valor"><span>RQD de campo (%)</span><NumIn valor={r.rqdManual} on={v => set('rqdManual', v == null ? null : Math.max(0, Math.min(100, v)))} /></div>}
             <p className="tenue">RQD usado en el Q y en el formato: <b>{c.rqd ?? '—'} %</b>{r.rqdManual != null ? ' (escrito en campo)' : ''}.</p>
           </section>
@@ -184,7 +200,14 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
             <h3>Estructuras (máx. 5)</h3>
             <p className="tenue">SD sistema de diaclasas · F falla · V veta · C contacto. Espaciado = distancia entre diaclasas de la misma familia; persistencia = largo de la traza. Con eso se calcula Jv y el tamaño real de las cuñas.</p>
             {r.familias.map((f, i) => {
-              const pon = (k: keyof Familia, v: unknown) => set('familias', r.familias.map((x, j) => j === i ? { ...x, [k]: v } : x));
+              const pon = (k: keyof Familia, v: unknown) => {
+                // fuera de rango no se guarda (un dip de 120° daría cuñas y red estereográfica sin sentido): se avisa en la fila
+                const mal = typeof v !== 'number' ? null : k === 'dip' && (v < 0 || v > 90) ? 'El dip va de 0 a 90°.' : k === 'dipdir' && (v < 0 || v > 360) ? 'El dip direction va de 0 a 360°.'
+                  : (k === 'espaciamiento' || k === 'persistencia' || k === 'potencia') && v < 0 ? 'No puede ser negativo.' : null;
+                setErrFam(e => ({ ...e, [i]: mal }));
+                if (mal) return;
+                set('familias', r.familias.map((x, j) => j === i ? { ...x, [k]: k === 'dipdir' && v === 360 ? 0 : v } : x));
+              };
               return (
               <div key={i} className="estr-fila">
                 <div className="fila">
@@ -199,9 +222,10 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
                     ? <label className="mini-campo"><small>Potencia (m)</small><NumIn placeholder="0.05" valor={f.potencia} on={v => pon('potencia', v)} /></label>
                     : <label className="mini-campo"><small>Espaciado (m)</small><NumIn placeholder="0.30" valor={f.espaciamiento} on={v => pon('espaciamiento', v)} /></label>}
                   <label className="mini-campo"><small>Persist. (m)</small><NumIn placeholder="3" valor={f.persistencia} on={v => pon('persistencia', v)} /></label>
-                  <button className="btn mini btn-med" onClick={() => { setEnCadena(false); setMidiendo(i); }}>🧭</button>
-                  <button className="btn mini" onClick={() => quitarFamilia(i)}>×</button>
+                  <button className="btn mini btn-med" aria-label={`Medir estructura ${i + 1} con la brújula`} onClick={() => { setEnCadena(false); setMidiendo(i); }}>🧭</button>
+                  <button className="btn mini" aria-label={`Quitar estructura ${i + 1}`} onClick={() => { setErrFam({}); quitarFamilia(i); }}>×</button>
                 </div>
+                {errFam[i] && <p className="alerta">{errFam[i]} No se guardó ese valor.</p>}
               </div>);
             })}
             {jvFam != null && <p className="tenue">Con los espaciados: Jv = Σ 1/s = <b>{jvFam}</b> fract./m³ → RQD {rqdDesdeJv(jvFam)} %.</p>}
@@ -210,7 +234,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
             <details className="ayuda"><summary>¿Cómo medir Dip y Dip Direction?</summary>
               <ol>
                 <li>Limpie la cara de la discontinuidad y apoye el <b>dorso</b> del celular bien plano sobre ella.</li>
-                <li>Espere "ESTABLE" y toque Registrar; no mueva el celular durante 3 s.</li>
+                <li>Espere que el indicador de estabilidad diga "ESTABLE" y toque Registrar; no mueva el celular durante 3 s. No hace falta nivelarlo: va inclinado como la cara.</li>
                 <li>Dip = inclinación del plano (0–90°). Dip direction = hacia dónde baja el plano (0–360°), no el rumbo.</li>
                 <li>Aléjese al menos 1 m de pernos, malla, rieles y equipos; si sale "Interferencia magnética", repita en otro punto de la misma cara.</li>
                 <li>Si no alcanza la cara, mida una paralela accesible de la misma familia.</li>
@@ -328,10 +352,11 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
         <section className="tarjeta">
           <h3>Azimut del avance</h3>
           <div className="fila-az">
-            <NumIn className="az-grande" placeholder="330" valor={r.azimut} on={v => set('azimut', v)} />
+            <NumIn className="az-grande" placeholder="330" valor={r.azimut} on={v => { const mal = v != null && (v < 0 || v > 360); setErrAz(mal); if (!mal) set('azimut', v === 360 ? 0 : v); }} />
             <span className="az-u">° UTM</span>
             <button className="btn" onClick={() => setMidiendoAz(true)}>🧭 Medir</button>
           </div>
+          {errAz && <p className="alerta">El azimut va de 0 a 360°. No se guardó ese valor.</p>}
           <p className="tenue">Si la foto es de otro celular o de WhatsApp, escríbalo aquí. Si la foto trae brújula, se llena solo.</p>
         </section>
         <section className="tarjeta">
@@ -394,6 +419,15 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
       </>}
       {paso === 3 && <>
         <section className="tarjeta">
+          <h3>Verificación de sostenimiento anterior</h3>
+          <p className="tenue">Toque una opción por fila; en el formato sale encerrada en un círculo. Toque de nuevo para quitarla.</p>
+          {ITEMS_VERIF.map(it => (
+            <div key={it} className="fila-verif"><span className="etq">{it}</span>
+              <Segmentos valor={r.verificacion[it]} opciones={['CUMPLE', 'NO CUMPLE', 'NO APLICA']}
+                on={v => set('verificacion', { ...r.verificacion, [it]: v as Verif })} /></div>
+          ))}
+        </section>
+        <section className="tarjeta">
           <h3>Firmas</h3>
           {r.firmas.map((f, i) => (
             <div key={f.rol} className="bloque"><small>{f.rol}</small>
@@ -411,7 +445,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
       <header className="barra">
         <button className="btn-atras" onClick={onSalir} aria-label="Volver a reportes">‹</button>
         <img className="barra-logo" src="./logo-lk.png" alt="" />
-        <div className="barra-tit"><h1>{r.labor || 'Nuevo reporte'}</h1><span className="sub">{[r.desde && `PK ${r.desde}`, r.fecha, estado].filter(Boolean).join(' · ')}</span></div>
+        <div className="barra-tit"><h1>{r.labor || 'Nuevo reporte'}</h1><span className="sub">{[r.desde && `PK ${r.desde}`, r.fecha && r.fecha.split('-').reverse().join('/').replace(/\/20(\d\d)$/, '/$1'), estado].filter(Boolean).join(' · ')}</span></div>
       </header>
       {modo === 'campo'
         ? <nav className="pasos-campo">{PASOS.map((t, i) => <button key={t} className={`${paso === i ? 'activo' : ''}${listoPaso[i] ? ' hecho' : ''}`} onClick={() => irPaso(i)}><i>{listoPaso[i] ? '✓' : i + 1}</i>{t}</button>)}</nav>
@@ -585,6 +619,40 @@ function Lista({ valor, opciones, on }: { valor: string; opciones: string[]; on:
 }
 function Segmentos({ valor, opciones, on }: { valor: string; opciones: string[]; on: (v: string) => void }) {
   return <div className="segmentos">{opciones.map(o => <button key={o} type="button" className={valor === o ? 'sel' : ''} onClick={() => on(valor === o ? '' : o)}>{o}</button>)}</div>;
+}
+/** Desplegable de un parámetro del RMR con la opción de escribir el dato: el valor medido (si el parámetro es numérico)
+ *  y el puntaje, que sale solo de la tabla del formato y se puede corregir a un valor intermedio. */
+function SelectorRmr({ par, clase, pts, dato, on, onDato }: { par: Parametro; clase: string; pts: number | undefined; dato: number | undefined; on: (v: number) => void; onDato: (d: number | null, pts?: number) => void }) {
+  const [otro, setOtro] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const esOtro = otro || dato != null || (pts != null && !par.clases.some(c => c.puntaje === pts));
+  const dm = DATO_MEDIDO[par.id], max = puntajeMax(par.id);
+  return (
+    <div className="tp-celda">
+      <select className={clase} value={esOtro ? 'otro' : pts ?? ''} onChange={e => {
+        const v = e.target.value; setErr(null);
+        if (v === 'otro') { setOtro(true); return; }
+        setOtro(false); if (dato != null) onDato(null); if (v !== '') on(Number(v));
+      }}>
+        <option value="">—</option>
+        {par.clases.map(cl => <option key={cl.etiqueta} value={cl.puntaje}>{cl.puntaje} · {cl.etiqueta}</option>)}
+        <option value="otro">✏️ Escribir mi dato</option>
+      </select>
+      {esOtro && <div className="tp-otro">
+        {dm && <label><small>Dato medido ({dm.unidad})</small><NumIn placeholder={dm.unidad} valor={dato} on={v => {
+          if (v == null) { onDato(null); setErr(null); return; }
+          if (v < dm.min || v > dm.max) { setErr(`El dato va de ${dm.min} a ${dm.max} ${dm.unidad}; no se guardó.`); return; }
+          setErr(null); onDato(v, puntajeDeDato(par.id, v) ?? undefined);
+        }} /></label>}
+        <label><small>Puntaje (0 a {max})</small><NumIn placeholder="pts" valor={pts} on={v => {
+          if (v == null) return;
+          if (v < 0 || v > max) { setErr(`El puntaje va de 0 a ${max}; no se guardó.`); return; }
+          setErr(null); on(v);
+        }} /></label>
+        {err && <em className="tp-err">{err}</em>}
+      </div>}
+    </div>
+  );
 }
 function SelectorQ({ titulo, opciones, r, mismo, k, on }: { titulo: string; opciones: readonly OpcionQ[]; r: Reporte; mismo: boolean; k: 'jn' | 'jr' | 'ja' | 'jw' | 'srf'; on: (z: Zona, k: 'jn' | 'jr' | 'ja' | 'jw' | 'srf', v: number) => void }) {
   // "Otro valor": si el valor no está en la tabla (o el usuario lo elige), se escribe a mano.

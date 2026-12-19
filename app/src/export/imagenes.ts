@@ -2,7 +2,7 @@
 import type { FotoZona, Reporte } from '../model';
 import { alargar, colorFamilia, rotulos, textoFamilia } from '../ia/anotacion';
 import { calcular } from '../calc';
-import { vistaPlanta, vistaSeccion, type Vista } from './croquis';
+import { fraccionPlanta, vistaPlanta, vistaSeccion, type Vista } from './croquis';
 import { vistaCunas } from './cunas2d';
 
 /** Recuadros del formato .xlsx (A37:L55 y M37:X55) medidos en píxeles de Excel. */
@@ -48,18 +48,18 @@ async function lienzoAPng(w: number, h: number, pinta: (ctx: CanvasRenderingCont
 }
 
 /** `modelo`: vistas para la hoja única del reporte modelo (sección compacta, cajas de esa hoja). */
-/** Perspectiva 3D (JPEG) con la planta chica arriba a la izquierda, del tamaño w × h (px). */
+/** Planta en un panel a la izquierda y perspectiva 3D (JPEG) a la derecha, del tamaño w × h (px). Mismo reparto que el PDF. */
 async function plantaConPerspectivaPng(r: Reporte, rmr: Partial<Record<'HI' | 'CORONA' | 'HD', number | null>>, img: Uint8Array, w: number, h: number): Promise<Uint8Array> {
   const bm = await createImageBitmap(new Blob([img as BlobPart], { type: 'image/jpeg' }));
   return lienzoAPng(w, h, ctx => {
-    const k = Math.min(w / bm.width, h / bm.height), iw = bm.width * k, ih = bm.height * k, x0 = (w - iw) / 2, y0 = (h - ih) / 2;
-    ctx.drawImage(bm, x0, y0, iw, ih);
-    const ihI = ih * 0.56, iwI = Math.min(iw * 0.44, ihI * 1.25), xi = x0 + 6, yi = y0 + 6;
-    ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.strokeStyle = '#7F8A97'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(xi, yi, iwI, ihI, 8); ctx.fill(); ctx.stroke();
-    const mini = vistaPlanta(r, rmr, true, true);
-    if (mini) dibujarCanvas(ctx, mini, xi + 2, yi + 14, iwI - 4, ihI - 16);
-    ctx.fillStyle = '#0D2A6B'; ctx.font = `700 ${Math.round(ihI * 0.06)}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'left'; ctx.fillText('PLANTA', xi + 8, yi + ihI * 0.075);
+    const xm = Math.round(w * fraccionPlanta(w, h)), wd = w - xm - 4, hd = h - 4;
+    const k = Math.min(wd / bm.width, hd / bm.height), iw = bm.width * k, ih = bm.height * k;
+    ctx.drawImage(bm, xm + 2 + (wd - iw) / 2, 2 + (hd - ih) / 2, iw, ih);
+    const tt = Math.round(h * 0.045);
+    const mini = vistaPlanta(r, rmr, true, true, (xm - 8) / (h - tt - 8));
+    if (mini) dibujarCanvas(ctx, mini, 4, tt + 4, xm - 8, h - tt - 8);
+    ctx.strokeStyle = '#7F8A97'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xm, 0); ctx.lineTo(xm, h); ctx.stroke();
+    ctx.fillStyle = '#0D2A6B'; ctx.font = `700 ${Math.round(h * 0.034)}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'left'; ctx.fillText('PLANTA', 8, h * 0.042);
   });
 }
 

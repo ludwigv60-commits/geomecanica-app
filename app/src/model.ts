@@ -1,5 +1,5 @@
 // Modelo de un reporte = un formato PRT-JS-CLD-16 lleno.
-import type { PuntajesZona, Zona } from './core/rmr';
+import type { ParamId, PuntajesZona, Zona } from './core/rmr';
 import type { ParametrosQ } from './core/q';
 import type { ParamCobertura, Rampa } from './core/cobertura';
 
@@ -28,6 +28,7 @@ export interface Reporte {
   sincronizado: boolean;
   foto?: string;           // foto del frente (JPEG reducido)
   sugeridos?: string[];
+  manual?: string[];       // campos que el usuario escribió o borró a mano: el autollenado no los toca (ej. 'jv')
   importado?: boolean;     // viene de la BD de mapeos (historial, solo lectura)
   enviado?: string;        // fecha en que se preparó el envío al panel de mapeos
   alCentro?: string;       // fecha en que el puente confirmó que el mapeo llegó al Centro de Control
@@ -53,6 +54,7 @@ export interface Reporte {
   pkRampa?: string;          // PK de la rampa en el empalme de la cámara (para la cobertura)
   tipoGeologo?: 'I/II' | 'III-A' | 'III-B' | 'IV' | 'V'; // tipo de roca que indica el geólogo a cargo al iniciar
   rmr: Record<Zona, PuntajesZona>;
+  rmrDato?: Partial<Record<Zona, Partial<Record<ParamId, number>>>>; // dato medido escrito a mano (MPa, %, m, mm); el puntaje va en `rmr`
   ajuste: Record<Zona, number | null>;
   rmrDisenoManual: number | null;
   jv: number | null;

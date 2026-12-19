@@ -340,10 +340,18 @@ export function vistaCunas(r: Reporte, rmr: RmrZonas, modo: 'antes' | 'despues',
   const cC = colorTipo(rmr.CORONA ?? rmr.HI ?? rmr.HD);
   prims.push({ t: 'poly', pts: [[caja[0], caja[1]], [caja[2], caja[1]], [caja[2], caja[3]], [caja[0], caja[3]]], cerrado: true, relleno: '#FFFFFF' });
   prims.push({ t: 'poly', pts: marco, cerrado: true, relleno: cC, opac: 0.42 });
-  // red de trazas (lo que se ve en la roca alrededor de la excavación)
+  // zona de influencia
+  const limite = a.real.map((p, i) => { const n = a.nor[i]!, d = n[1] > 0.5 ? zC : zH; return [p[0] + n[0] * d, p[1] + n[1] * d] as P; }).filter(p => p[1] > 0.05);
+  // red de trazas: las diaclasas se dibujan completas solo dentro de la zona de influencia (donde arman las cuñas);
+  // fuera de ella va una de cada tres, tenue, como prolongación, para no saturar la vista. Fallas, vetas y contactos van enteros.
+  const zonaPol: P[] = limite.length > 2 ? [[limite[0]![0], 0], ...limite, [limite.at(-1)![0], 0]] : marco;
+  const vistos: Record<number, number> = {};
   for (const l of a.lineas) {
     const st = estilo(l.fam);
-    for (const [p, q] of tramos(l.a, l.b, marco, real, 200)) prims.push({ t: 'poly', pts: [p, q], borde: l.fam.abrev === 'SD' ? '#5B4636' : st.borde, ancho: l.fam.abrev === 'SD' ? 0.22 : st.ancho, opac: 1 });
+    if (l.fam.abrev !== 'SD') { for (const [p, q] of tramos(l.a, l.b, marco, real, 200)) prims.push({ t: 'poly', pts: [p, q], borde: st.borde, ancho: st.ancho, opac: 1 }); continue; }
+    const k = (vistos[l.fam.n] = (vistos[l.fam.n] ?? 0) + 1);
+    if (k % 4 === 1) for (const [p, q] of tramos(l.a, l.b, marco, zonaPol, 200)) prims.push({ t: 'poly', pts: [p, q], borde: '#B98C88', ancho: 0.15 });
+    for (const [p, q] of tramos(l.a, l.b, zonaPol, real, 200)) prims.push({ t: 'poly', pts: [p, q], borde: '#5B4636', ancho: 0.22, opac: 1 });
   }
   // rótulo de cada falla, veta o contacto sobre su traza (arriba de la corona o en el borde de la ventana)
   for (const l of a.lineas) if (l.fam.abrev !== 'SD') {
@@ -356,8 +364,6 @@ export function vistaCunas(r: Reporte, rmr: RmrZonas, modo: 'antes' | 'despues',
     const x = Math.min(caja[2] - (caja[2] - caja[0]) * 0.12, Math.max(caja[0] + (caja[2] - caja[0]) * 0.12, p[0])), y = Math.min(p[1], top - (top - caja[1]) * 0.12);
     rotF.push({ t: 'texto', p: [x, y], s: `${l.fam.abrev}${l.fam.n} ${Math.round(l.fam.dip)}°/${dd3(l.fam.dipdir)}°${sC != null ? ` (a ${sC.toFixed(1)} m)` : ''}`, tam: compacto ? 4.4 : 5, negrita: true, color: st.borde, ancla: 'centro', fondo: true });
   }
-  // zona de influencia
-  const limite = a.real.map((p, i) => { const n = a.nor[i]!, d = n[1] > 0.5 ? zC : zH; return [p[0] + n[0] * d, p[1] + n[1] * d] as P; }).filter(p => p[1] > 0.05);
   // bloques coloreados por riesgo
   // antes: todas las cuñas (las que caen, en rojo oscuro); después: solo las que quedan, ya sostenidas
   for (const b of a.bloques) {
@@ -400,16 +406,16 @@ export function vistaCunas(r: Reporte, rmr: RmrZonas, modo: 'antes' | 'despues',
   }
   // títulos
   const w = caja[2] - caja[0], xL = caja[0] + w * 0.04, ln = alto * 0.03 * fL;
-  // espacio libre sobre la zona de influencia: red estereográfica (antes) o medidor del FS (después)
+  // espacio libre sobre la zona de influencia de la vista con sostenimiento: red estereográfica compacta
   // (en recuadros apaisados no queda alto sobre la corona: va a la derecha del túnel, en la esquina de arriba)
-  if (!compacto) {
+  if (!compacto && modo === 'despues') {
     const yB = Math.max(...limite.map(p => p[1]), techo) + ln * 0.5, xD = lado + zH + ln * 0.8;
-    const zona = top - ln * 2.75 - yB >= (w / ptAncho) * 6.4 * 4.6 ? { x0: caja[0], x1: caja[2], yTop: top - ln * 2.75, yBot: yB, pt: w / ptAncho }
+    const zona = top - ln * 2.75 - yB >= (w / ptAncho) * 6.4 * 4.2 ? { x0: xL, x1: caja[2], yTop: top - ln * 2.75, yBot: yB, pt: w / ptAncho }
       : { x0: xD, x1: caja[2] - w * 0.02, yTop: top - ln * 0.4, yBot: ln * 0.6, pt: w / ptAncho };
-    prims.push(...tarjetaCorona(r, a, modo, fams, zona));
+    prims.push(...redEstereografica(r, fams, zona));
   }
   const tit = compacto ? (modo === 'antes' ? 'ANTES DEL DESATADO' : 'DESPUÉS: SOSTENIDO') : modo === 'antes' ? 'ANTES DEL DESATADO' : 'DESPUÉS: CON SOSTENIMIENTO';
-  const sub = modo === 'antes' ? 'sin pernos ni shotcrete · análisis de cuñas' : [a.shot > 0 ? `shotcrete ${(a.shot * 100).toFixed(0)} cm` : 'sin shotcrete', a.perno ? `${a.perno.tipo.toLowerCase()} ${a.perno.pies != null ? a.perno.pies + "'" : a.perno.largo.toFixed(1) + ' m'} ${a.perno.esp}×${a.perno.esp} m${(() => { const m = sost.match(/filas?\s*=?\s*(\d+)\s*[x×]\s*(\d+)/); return m ? ` · filas ${m[1]}/${m[2]} (se ve la de ${Math.max(+m[1]!, +m[2]!)})` : ''; })()}` : 'sin pernos', /malla/.test(sost) ? 'malla' : ''].filter(Boolean).join(' · ');
+  const sub = modo === 'antes' ? 'sin pernos ni shotcrete · análisis de cuñas' : [a.shot > 0 ? `shotcrete ${(a.shot * 100).toFixed(0)} cm` : 'sin shotcrete', a.perno ? `${a.perno.tipo.toLowerCase()} ${a.perno.pies != null ? a.perno.pies + "'" : a.perno.largo.toFixed(1) + ' m'} ${a.perno.esp}×${a.perno.esp} m${(() => { const m = sost.match(/filas?\s*=?\s*(\d+)\s*[x×]\s*(\d+)/); return m ? ` · filas ${m[1]}/${m[2]}` : ''; })()}` : 'sin pernos', /malla/.test(sost) ? 'malla' : ''].filter(Boolean).join(' · ');
   prims.push({ t: 'texto', p: [xL, top - ln * 1.1], s: tit, tam: compacto ? 5.2 : 6.2, negrita: true, color: modo === 'antes' ? '#9E1B1B' : '#1B5E20', ancla: 'izq', fondo: true });
   prims.push({ t: 'texto', p: [xL, top - ln * 2.05], s: sub, tam: compacto ? 3.8 : 4.6, color: '#222222', ancla: 'izq', fondo: true });
   // panel de resultados bajo el piso (en modo compacto el resumen va en la leyenda de la hoja)
@@ -466,102 +472,69 @@ function fsDespues(r: Reporte, a: Analisis): number | null {
   return g ? (fsC != null ? Math.min(g.fs, fsC) : g.fs) : fsC;
 }
 
-/** Tarjeta para el espacio libre sobre la corona. Antes: red estereográfica de igual área (hemisferio inferior) con
- *  los planos de cada familia, las intersecciones (ejes de cuña) y el eje de la labor. Después: medidor del FS. */
-function tarjetaCorona(r: Reporte, a: Analisis, modo: 'antes' | 'despues', fams: Fam[], o: { x0: number; x1: number; yTop: number; yBot: number; pt: number }): Prim[] {
-  const pt = o.pt, ln = pt * 6.4, w = o.x1 - o.x0, hD = o.yTop - o.yBot, xc = (o.x0 + o.x1) / 2;
+/** Red estereográfica compacta (igual área, hemisferio inferior) para el espacio libre de la sección: los planos de
+ *  cada familia, las intersecciones (ejes de cuña) y el eje de la labor. Va pegada a la izquierda de la zona dada. */
+function redEstereografica(r: Reporte, fams: Fam[], o: { x0: number; x1: number; yTop: number; yBot: number; pt: number }): Prim[] {
+  const pt = o.pt, ln = pt * 6.4, w = o.x1 - o.x0, hD = o.yTop - o.yBot;
   if (hD < ln * 4.2) return [];
   const txtW = (s: string, tam: number) => s.length * tam * 0.6 * pt; // ancho aproximado del texto (m)
-  const hc = Math.min(hD, ln * 9), pad = ln * 0.45, out: Prim[] = [];
+  const hc = Math.min(hD, ln * 6.6), pad = ln * 0.4, out: Prim[] = [];
   const caja = (x0: number, x1: number, y0: number, y1: number) => out.push(
     { t: 'poly', pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], cerrado: true, relleno: '#FFFFFF', borde: '#0D2A6B', ancho: 0.45 });
   const circ = (c: P, rr: number, n = 72): P[] => Array.from({ length: n }, (_, i) => [c[0] + rr * Math.cos((2 * Math.PI * i) / n), c[1] + rr * Math.sin((2 * Math.PI * i) / n)] as P);
-  if (modo === 'antes') {
-    if (fams.length < 1) return [];
-    // leyenda completa (familia con dip/dip dir) o corta si el espacio es angosto
-    const opc = (corta: boolean) => {
-      const ley = fams.slice(0, 6).map(f => corta ? `${f.abrev}${f.n}` : `${f.abrev}${f.n} ${Math.round(f.dip)}°/${dd3(f.dipdir)}°`);
-      const ej = corta ? ['eje cuña', 'labor'] : ['eje de cuña', `labor ${dd3(r.azimut ?? 0)}°`];
-      const wl = Math.max(...[...ley, ...ej].map(s => txtW(s, 4.3))) + ln * 1.4;
-      return { ley, ej, wl, R: Math.min((hc - pad * 2 - ln * 1.1) / 2, (w - pad * 3 - wl) / 2) };
-    };
-    let L = opc(false); if (L.R < ln * 2.6) { const k = opc(true); if (k.R > L.R) L = k; }
-    const { ley, ej, wl, R } = L;
-    if (R < ln * 1.5) return [];
-    const wc = Math.min(w, pad * 3 + 2 * R + wl), x0 = xc - wc / 2, y0 = o.yTop - hc;
-    caja(x0, x0 + wc, y0, o.yTop);
-    out.push({ t: 'texto', p: [x0 + pad, o.yTop - ln * 0.85], s: 'RED ESTEREOGRÁFICA', tam: 4.6, negrita: true, color: '#0D2A6B', ancla: 'izq' });
-    const c: P = [x0 + pad + R, y0 + pad + R];
-    const pr = (tr: number, pl: number): P => { const rr = R * Math.SQRT2 * Math.sin(rad(90 - pl) / 2); return [c[0] + rr * Math.sin(rad(tr)), c[1] + rr * Math.cos(rad(tr))]; };
-    out.push({ t: 'poly', pts: circ(c, R), cerrado: true, relleno: '#F4F7FB', borde: '#333333', ancho: 0.45 });
-    out.push({ t: 'poly', pts: [[c[0] - R * 0.06, c[1]], [c[0] + R * 0.06, c[1]]], borde: '#999999', ancho: 0.3 }, { t: 'poly', pts: [[c[0], c[1] - R * 0.06], [c[0], c[1] + R * 0.06]], borde: '#999999', ancho: 0.3 });
-    out.push({ t: 'poly', pts: [[c[0], c[1] + R], [c[0], c[1] + R * 1.1]], borde: '#333333', ancho: 0.45 });
-    out.push({ t: 'texto', p: [c[0] + R * 0.1, c[1] + R * 1.0], s: 'N', tam: 4.2, negrita: true, ancla: 'izq' });
-    // eje de la labor
-    if (r.azimut != null) out.push({ t: 'poly', pts: [pr(r.azimut + 180, 0), pr(r.azimut, 0)], borde: '#555555', ancho: 0.5, trazos: [1.6, 1] });
-    // planos (círculos mayores)
-    const vec = (tr: number, pl: number) => [Math.sin(rad(tr)) * Math.cos(rad(pl)), Math.cos(rad(tr)) * Math.cos(rad(pl)), -Math.sin(rad(pl))];
-    const lin = (v: number[]): [number, number] => { const n = Math.hypot(v[0]!, v[1]!, v[2]!); let [x, y, z] = v.map(q => q / n) as [number, number, number]; if (z > 0) { x = -x; y = -y; z = -z; } return [(gra(Math.atan2(x, y)) + 360) % 360, gra(Math.asin(-z))]; };
-    fams.slice(0, 6).forEach(f => {
-      const s = vec(f.dipdir - 90, 0), d = vec(f.dipdir, f.dip), pts: P[] = [];
-      for (let k = 0; k <= 48; k++) { const t = (Math.PI * k) / 48; const [tr, pl] = lin([0, 1, 2].map(i => Math.cos(t) * s[i]! + Math.sin(t) * d[i]!)); pts.push(pr(tr, pl)); }
-      out.push({ t: 'poly', pts, borde: colorFam(fams, f), ancho: f.abrev === 'SD' ? 0.7 : 1.0 });
-    });
-    // intersecciones = ejes posibles de cuña
-    const nor = (f: Fam) => [Math.sin(rad(f.dip)) * Math.sin(rad(f.dipdir)), Math.sin(rad(f.dip)) * Math.cos(rad(f.dipdir)), Math.cos(rad(f.dip))];
-    for (let i = 0; i < Math.min(fams.length, 6); i++) for (let j = i + 1; j < Math.min(fams.length, 6); j++) {
-      const p = nor(fams[i]!), q = nor(fams[j]!), x = [p[1]! * q[2]! - p[2]! * q[1]!, p[2]! * q[0]! - p[0]! * q[2]!, p[0]! * q[1]! - p[1]! * q[0]!];
-      if (Math.hypot(x[0]!, x[1]!, x[2]!) < 0.05) continue;
-      const [tr, pl] = lin(x); out.push({ t: 'poly', pts: circ(pr(tr, pl), R * 0.045, 12), cerrado: true, relleno: '#111111' });
-    }
-    // leyenda
-    const lx = c[0] + R + pad * 1.2; let ly = o.yTop - ln * 2.1;
-    const paso = Math.min(ln * 1.05, (o.yTop - ln * 1.6 - y0 - pad) / (ley.length + 2));
-    ley.forEach((s, k) => {
-      const f = fams[k]!;
-      out.push({ t: 'poly', pts: [[lx, ly + ln * 0.22], [lx + ln * 0.9, ly + ln * 0.22]], borde: colorFam(fams, f), ancho: 1.2 });
-      out.push({ t: 'texto', p: [lx + ln * 1.15, ly], s, tam: 4.3, ancla: 'izq', negrita: f.abrev !== 'SD', color: f.abrev === 'SD' ? '#111111' : colorFam(fams, f) });
-      ly -= paso;
-    });
-    out.push({ t: 'poly', pts: circ([lx + ln * 0.45, ly + ln * 0.22], ln * 0.17, 12), cerrado: true, relleno: '#111111' });
-    out.push({ t: 'texto', p: [lx + ln * 1.15, ly], s: ej[0]!, tam: 4.3, ancla: 'izq' });
-    ly -= paso;
-    if (r.azimut != null) {
-      out.push({ t: 'poly', pts: [[lx, ly + ln * 0.22], [lx + ln * 0.9, ly + ln * 0.22]], borde: '#555555', ancho: 0.5, trazos: [1.6, 1] });
-      out.push({ t: 'texto', p: [lx + ln * 1.15, ly], s: ej[1]!, tam: 4.3, ancla: 'izq' });
-    }
-    return out;
-  }
-  // después: medidor semicircular del FS (0 a 3; más de 3 = aguja al tope)
-  const fs = fsDespues(r, a), fs0 = resumen(a).fs0Min;
-  if (fs == null) return [];
-  const tx = [`FS ${fsTxt(fs)}`, fs >= 2 ? 'ESTABLE' : fs >= 1.5 ? 'ACEPTABLE' : fs >= 1 ? 'MARGINAL' : 'INESTABLE', `antes ${fsTxt(fs0 ?? 0)} · ahora ${fsTxt(fs)}`];
-  const rG = (wt: number) => Math.min((hc - pad * 2 - ln * 1.3) / 1.15, w * 0.22, (w - pad * 3 - wt) / 2.25);
-  let wt0 = Math.max(txtW(tx[0]!, 7.5), txtW(tx[2]!, 4.3)) + pad;
-  if (rG(wt0) < ln * 2.2) { const k = Math.max(txtW(tx[0]!, 7.5), txtW(tx[1]!, 5)) + pad; if (rG(k) > rG(wt0)) { wt0 = k; tx[2] = ''; } }
-  const R = rG(wt0);
-  if (R < ln * 1.2) return [];
-  const wt = wt0 + R * 0.45;
-  const wc = Math.min(w, pad * 3 + 2 * R + wt), x0 = xc - wc / 2, y0 = o.yTop - hc;
-  caja(x0, x0 + wc, y0, o.yTop);
-  out.push({ t: 'texto', p: [x0 + pad, o.yTop - ln * 0.85], s: 'FACTOR DE SEGURIDAD', tam: 4.6, negrita: true, color: '#0D2A6B', ancla: 'izq' });
-  const c: P = [x0 + pad + R * 1.15, y0 + pad + ln * 0.5], MAX = 3, ang = (v: number) => Math.PI * (1 - Math.min(MAX, Math.max(0, v)) / MAX);
-  const arco = (v0: number, v1: number, r0: number, r1: number): P[] => {
-    const n = 16, ex: P[] = [], inn: P[] = [];
-    for (let k = 0; k <= n; k++) { const t = ang(v0 + ((v1 - v0) * k) / n); ex.push([c[0] + r1 * Math.cos(t), c[1] + r1 * Math.sin(t)]); inn.push([c[0] + r0 * Math.cos(t), c[1] + r0 * Math.sin(t)]); }
-    return [...ex, ...inn.reverse()];
+  if (fams.length < 1) return [];
+  // leyenda completa (familia con dip/dip dir) o corta si el espacio es angosto
+  const opc = (corta: boolean) => {
+    const ley = fams.slice(0, 6).map(f => corta ? `${f.abrev}${f.n}` : `${f.abrev}${f.n} ${Math.round(f.dip)}°/${dd3(f.dipdir)}°`);
+    const ej = corta ? ['eje cuña', 'labor'] : ['eje de cuña', `labor ${dd3(r.azimut ?? 0)}°`];
+    const wl = Math.max(...[...ley, ...ej].map(s => txtW(s, 4.3))) + ln * 1.4;
+    return { ley, ej, wl, R: Math.min((hc - pad * 2 - ln * 1.1) / 2, (w - pad * 3 - wl) / 2) };
   };
-  ([[0, 1, COLOR_CAE], [1, 1.5, COLOR_RIESGO.ALTO], [1.5, 2, COLOR_RIESGO.MEDIO], [2, MAX, COLOR_RIESGO.BAJO]] as [number, number, string][])
-    .forEach(([v0, v1, col]) => out.push({ t: 'poly', pts: arco(v0, v1, R * 0.62, R), cerrado: true, relleno: col, borde: '#FFFFFF', ancho: 0.3 }));
-  [0, 1, 1.5, 2, 3].forEach(v => { const t = ang(v); out.push({ t: 'texto', p: [c[0] + R * 1.16 * Math.cos(t), c[1] + R * 1.1 * Math.sin(t) + (Math.sin(t) < 0.2 ? ln * 0.25 : -ln * 0.1)], s: v === 3 ? '3+' : String(v), tam: 3.6, ancla: 'centro', color: '#333333' }); });
-  if (fs0 != null) { const t = ang(fs0); out.push({ t: 'poly', pts: [[c[0] + R * 0.5 * Math.cos(t), c[1] + R * 0.5 * Math.sin(t)], [c[0] + R * 1.02 * Math.cos(t), c[1] + R * 1.02 * Math.sin(t)]], borde: '#7A7A7A', ancho: 0.6, trazos: [1, 0.8] }); }
-  const t = ang(fs), q = R * 0.09;
-  out.push({ t: 'poly', pts: [[c[0] + R * 0.92 * Math.cos(t), c[1] + R * 0.92 * Math.sin(t)], [c[0] - q * Math.sin(t), c[1] + q * Math.cos(t)], [c[0] + q * Math.sin(t), c[1] - q * Math.cos(t)]], cerrado: true, relleno: '#111111' });
-  out.push({ t: 'poly', pts: circ(c, q * 1.3, 16), cerrado: true, relleno: '#111111' });
-  const col = fs >= 2 ? '#1B5E20' : fs >= 1.5 ? '#B26B00' : COLOR_RIESGO.ALTO, tx0 = c[0] + R * 1.3 + pad * 1.1, ym = c[1] + R * 0.5;
-  out.push({ t: 'texto', p: [tx0, ym + ln * 0.35], s: tx[0]!, tam: 7.5, negrita: true, color: col, ancla: 'izq' });
-  out.push({ t: 'texto', p: [tx0, ym - ln * 0.85], s: tx[1]!, tam: 5, negrita: true, color: col, ancla: 'izq' });
-  if (tx[2]) out.push({ t: 'texto', p: [tx0, ym - ln * 1.95], s: tx[2]!, tam: 4.3, color: '#333333', ancla: 'izq' });
+  let L = opc(false); if (L.R < ln * 2.6) { const k = opc(true); if (k.R > L.R) L = k; }
+  const { ley, ej, wl, R } = L;
+  if (R < ln * 1.5) return [];
+  const wc = Math.min(w, pad * 3 + 2 * R + wl), x0 = o.x0, y0 = o.yTop - hc;
+  caja(x0, x0 + wc, y0, o.yTop);
+  out.push({ t: 'texto', p: [x0 + pad, o.yTop - ln * 0.85], s: 'RED ESTEREOGRÁFICA', tam: 4.6, negrita: true, color: '#0D2A6B', ancla: 'izq' });
+  const c: P = [x0 + pad + R, y0 + pad + R];
+  const pr = (tr: number, pl: number): P => { const rr = R * Math.SQRT2 * Math.sin(rad(90 - pl) / 2); return [c[0] + rr * Math.sin(rad(tr)), c[1] + rr * Math.cos(rad(tr))]; };
+  out.push({ t: 'poly', pts: circ(c, R), cerrado: true, relleno: '#F4F7FB', borde: '#333333', ancho: 0.45 });
+  out.push({ t: 'poly', pts: [[c[0] - R * 0.06, c[1]], [c[0] + R * 0.06, c[1]]], borde: '#999999', ancho: 0.3 }, { t: 'poly', pts: [[c[0], c[1] - R * 0.06], [c[0], c[1] + R * 0.06]], borde: '#999999', ancho: 0.3 });
+  out.push({ t: 'poly', pts: [[c[0], c[1] + R], [c[0], c[1] + R * 1.1]], borde: '#333333', ancho: 0.45 });
+  out.push({ t: 'texto', p: [c[0] + R * 0.1, c[1] + R * 1.0], s: 'N', tam: 4.2, negrita: true, ancla: 'izq' });
+  // eje de la labor
+  if (r.azimut != null) out.push({ t: 'poly', pts: [pr(r.azimut + 180, 0), pr(r.azimut, 0)], borde: '#555555', ancho: 0.5, trazos: [1.6, 1] });
+  // planos (círculos mayores)
+  const vec = (tr: number, pl: number) => [Math.sin(rad(tr)) * Math.cos(rad(pl)), Math.cos(rad(tr)) * Math.cos(rad(pl)), -Math.sin(rad(pl))];
+  const lin = (v: number[]): [number, number] => { const n = Math.hypot(v[0]!, v[1]!, v[2]!); let [x, y, z] = v.map(q => q / n) as [number, number, number]; if (z > 0) { x = -x; y = -y; z = -z; } return [(gra(Math.atan2(x, y)) + 360) % 360, gra(Math.asin(-z))]; };
+  fams.slice(0, 6).forEach(f => {
+    const s = vec(f.dipdir - 90, 0), d = vec(f.dipdir, f.dip), pts: P[] = [];
+    for (let k = 0; k <= 48; k++) { const t = (Math.PI * k) / 48; const [tr, pl] = lin([0, 1, 2].map(i => Math.cos(t) * s[i]! + Math.sin(t) * d[i]!)); pts.push(pr(tr, pl)); }
+    out.push({ t: 'poly', pts, borde: colorFam(fams, f), ancho: f.abrev === 'SD' ? 0.7 : 1.0 });
+  });
+  // intersecciones = ejes posibles de cuña
+  const nor = (f: Fam) => [Math.sin(rad(f.dip)) * Math.sin(rad(f.dipdir)), Math.sin(rad(f.dip)) * Math.cos(rad(f.dipdir)), Math.cos(rad(f.dip))];
+  for (let i = 0; i < Math.min(fams.length, 6); i++) for (let j = i + 1; j < Math.min(fams.length, 6); j++) {
+    const p = nor(fams[i]!), q = nor(fams[j]!), x = [p[1]! * q[2]! - p[2]! * q[1]!, p[2]! * q[0]! - p[0]! * q[2]!, p[0]! * q[1]! - p[1]! * q[0]!];
+    if (Math.hypot(x[0]!, x[1]!, x[2]!) < 0.05) continue;
+    const [tr, pl] = lin(x); out.push({ t: 'poly', pts: circ(pr(tr, pl), R * 0.045, 12), cerrado: true, relleno: '#111111' });
+  }
+  // leyenda
+  const lx = c[0] + R + pad * 1.2; let ly = o.yTop - ln * 2.1;
+  const paso = Math.min(ln * 1.05, (o.yTop - ln * 1.6 - y0 - pad) / (ley.length + 2));
+  ley.forEach((s, k) => {
+    const f = fams[k]!;
+    out.push({ t: 'poly', pts: [[lx, ly + ln * 0.22], [lx + ln * 0.9, ly + ln * 0.22]], borde: colorFam(fams, f), ancho: 1.2 });
+    out.push({ t: 'texto', p: [lx + ln * 1.15, ly], s, tam: 4.3, ancla: 'izq', negrita: f.abrev !== 'SD', color: f.abrev === 'SD' ? '#111111' : colorFam(fams, f) });
+    ly -= paso;
+  });
+  out.push({ t: 'poly', pts: circ([lx + ln * 0.45, ly + ln * 0.22], ln * 0.17, 12), cerrado: true, relleno: '#111111' });
+  out.push({ t: 'texto', p: [lx + ln * 1.15, ly], s: ej[0]!, tam: 4.3, ancla: 'izq' });
+  ly -= paso;
+  if (r.azimut != null) {
+    out.push({ t: 'poly', pts: [[lx, ly + ln * 0.22], [lx + ln * 0.9, ly + ln * 0.22]], borde: '#555555', ancho: 0.5, trazos: [1.6, 1] });
+    out.push({ t: 'texto', p: [lx + ln * 1.15, ly], s: ej[1]!, tam: 4.3, ancla: 'izq' });
+  }
   return out;
 }
 

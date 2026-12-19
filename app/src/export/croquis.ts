@@ -226,8 +226,12 @@ function cruceRayo(o: P, n: P, p: P, q: P): number | null {
 }
 
 // ---------- PLANTA ----------
-/** `mini`: planta chica (recuadro dentro de la vista 3D): sin leyenda, título ni escala; solo el número de cada estructura. */
-export function vistaPlanta(r: Reporte, rmr: RmrZonas, norte = true, mini = false): Vista | null {
+/** Reparto del recuadro de la VISTA PLANTA: fracción del ancho para la planta (a la izquierda); el resto es la perspectiva 3D. */
+export const fraccionPlanta = (w: number, h: number) => (w / h > 1.8 ? 0.36 : 0.42);
+
+/** `mini`: planta del formato (panel junto a la vista 3D): sin leyenda, título ni escala; solo el número de cada estructura.
+ *  `aspecto` (ancho/alto del panel, solo mini): la ventana toma esa forma y se corre hacia atrás para que la labor se vea larga. */
+export function vistaPlanta(r: Reporte, rmr: RmrZonas, norte = true, mini = false, aspecto?: number): Vista | null {
   if (r.azimut == null) return null;
   const B = r.ancho ?? 5, L = Math.max(3.2 * B, 14), av = Math.min(Math.max(r.avance ?? 3, 1.5), B * 1.2), az = rad(r.azimut);
   const u: P = [Math.sin(az), Math.cos(az)], v: P = [Math.cos(az), -Math.sin(az)];   // u: avance, v: derecha
@@ -268,7 +272,16 @@ export function vistaPlanta(r: Reporte, rmr: RmrZonas, norte = true, mini = fals
   ];
   const fams = familiasMedidas(r), R = B * 1.35;
   const cx = en(-av * 0.5, 0), ext = mini ? R * 0.9 : Math.max(R * 1.25, L * 0.62);
-  const caja: Vista['caja'] = [cx[0] - ext, cx[1] - ext * 0.78, cx[0] + ext, cx[1] + ext * 0.78];
+  let caja: Vista['caja'] = [cx[0] - ext, cx[1] - ext * 0.78, cx[0] + ext, cx[1] + ext * 0.78];
+  if (mini && aspecto) {
+    // ventana con la forma del panel: el lado largo mide 3.6 anchos de labor; el centro retrocede por el eje
+    // todo lo que se pueda sin sacar el frente de la ventana, así los hastiales se ven largos
+    const largo = B * 3.6, hw = (aspecto >= 1 ? largo : Math.max(largo * aspecto, B * 1.75)) / 2, hh = (aspecto >= 1 ? Math.max(largo / aspecto, B * 1.9) : largo) / 2;
+    const cabe = (c: P) => [en(B * 0.3, -B * 0.72), en(B * 0.3, B * 0.72), en(-av, -B * 0.72), en(-av, B * 0.72)].every(q => Math.abs(q[0] - c[0]) <= hw * 0.94 && Math.abs(q[1] - c[1]) <= hh * 0.94);
+    let c = cx;
+    for (let d = L * 0.7; d > av * 0.5; d -= B * 0.05) if (cabe(en(-d, 0))) { c = en(-d, 0); break; }
+    caja = [c[0] - hw, c[1] - hh, c[0] + hw, c[1] + hh];
+  }
   const w = caja[2] - caja[0], h = caja[3] - caja[1], mpp = w / 278;  // metros por punto en el PDF
   // cajas ocupadas por textos y trazos ya puestos, para que los rótulos no se monten
   type Caja = [number, number, number, number];
@@ -292,9 +305,12 @@ export function vistaPlanta(r: Reporte, rmr: RmrZonas, norte = true, mini = fals
     const rumbo = rad(f.dipdir - 90), d: P = [Math.sin(rumbo), Math.cos(rumbo)];
     // cada estructura pasa por el último avance, repartidas a lo ancho para que no se tapen
     const fr = (k + 0.5) / Math.max(1, fams.length), o = f.pos ? en(f.pos.s, f.pos.t) : en(-av * 0.5 - (fr - 0.5) * B * 0.9, B * (-0.32 + 0.64 * fr));
-    const a: P = [o[0] - d[0] * R, o[1] - d[1] * R], b: P = [o[0] + d[0] * R, o[1] + d[1] * R];
+    // las diaclasas se dibujan cortas (cruzan la labor y poco más): su prolongación saturaba la vista;
+    // fallas, vetas y contactos son estructuras mayores y van largas
+    const Rf = f.abrev === 'SD' ? B * 0.8 : R;
+    const a: P = [o[0] - d[0] * Rf, o[1] - d[1] * Rf], b: P = [o[0] + d[0] * Rf, o[1] + d[1] * Rf];
     trazos.push([a, b]);
-    return { f, d, o, a, b };
+    return { f, d, o, a, b, Rf };
   });
   for (const { f, d, o, a, b } of lineas) {
     const st = estilo(f);
@@ -317,11 +333,11 @@ export function vistaPlanta(r: Reporte, rmr: RmrZonas, norte = true, mini = fals
     ocupadas.push(cajaTexto(pd, sd, 5.5, 'centro'));
   }
   // número y rótulo: se prueba en ambos extremos y a varias distancias; gana el sitio más despejado
-  for (const { f, d, o } of lineas) {
+  for (const { f, d, o, Rf } of lineas) {
     const st = estilo(f), txt = rotulo(f).replace(/^\S+ /, `${f.abrev} `) + (f.potencia ? ` · ${f.potencia} m` : '');
     let mejor: { p: P; an: 'izq' | 'der'; c: Caja; n: number } | null = null;
     for (const t of [1, -1, 0.85, -0.85, 1.12, -1.12, 0.65, -0.65, 0.45, -0.45]) {
-      const e: P = [o[0] + d[0] * R * t, o[1] + d[1] * R * t], sg = (t > 0 ? d[0] : -d[0]) >= 0 ? 1 : -1, an = sg > 0 ? 'izq' as const : 'der' as const;
+      const e: P = [o[0] + d[0] * Rf * t, o[1] + d[1] * Rf * t], sg = (t > 0 ? d[0] : -d[0]) >= 0 ? 1 : -1, an = sg > 0 ? 'izq' as const : 'der' as const;
       for (const dy of [0, 1.4, -1.4]) {
         const p: P = [e[0] + sg * B * 0.04, e[1] + dy * 5 * mpp], c = cajaTexto(p, `${f.n}  ${txt}`, 5.6, an), n = choca(c) + Math.abs(dy) * 0.5;
         if (!mejor || n < mejor.n) mejor = { p, an, c, n };
@@ -341,7 +357,7 @@ export function vistaPlanta(r: Reporte, rmr: RmrZonas, norte = true, mini = fals
     }
   }
   if (!mini) leyenda(prims, r, rmr, [caja[0] + w * 0.015, caja[1] + h * 0.02], mpp);
-  const manijas: Manija[] = lineas.map(l => ({ n: l.f.n, abrev: l.f.abrev, o: l.o, d: l.d, R, u, v }));
+  const manijas: Manija[] = lineas.map(l => ({ n: l.f.n, abrev: l.f.abrev, o: l.o, d: l.d, R: l.Rf, u, v }));
   if (norte) {
     const nx = caja[2] - w * 0.07, ny = caja[3] - h * 0.06;
     prims.push({ t: 'poly', pts: [[nx, ny - h * 0.13], [nx - w * 0.018, ny - h * 0.13], [nx, ny]], cerrado: true, relleno: '#000000' }, { t: 'poly', pts: [[nx, ny - h * 0.13], [nx + w * 0.018, ny - h * 0.13], [nx, ny]], cerrado: true, borde: '#000000', ancho: 0.5 });

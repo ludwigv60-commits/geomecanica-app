@@ -148,3 +148,24 @@ describe('Secciones tipo', () => {
     expect(p.alertas[0]).toMatch(/no desarrolla/);
   });
 });
+
+describe('dato medido → puntaje RMR (clases del formato)', () => {
+  it('RQD 10 % da 3 puntos y conserva los límites de clase', async () => {
+    const { puntajeDeDato, puntajeMax } = await import('./rmr');
+    expect(puntajeDeDato('rqd', 10)).toBe(3);
+    expect(puntajeDeDato('rqd', 25)).toBe(8);
+    expect(puntajeDeDato('rqd', 90)).toBe(20);
+    expect(puntajeDeDato('rqd', 101)).toBeNull();
+    expect(puntajeDeDato('ucs', 30)).toBe(4);
+    expect(puntajeDeDato('ucs', 260)).toBe(15);
+    expect(puntajeDeDato('espaciamiento', 0.1)).toBe(8);
+    expect(puntajeDeDato('espaciamiento', 2.5)).toBe(20);
+    expect(puntajeDeDato('persistencia', 15)).toBe(1);
+    expect(puntajeDeDato('abertura', 0)).toBe(6);
+    expect(puntajeDeDato('abertura', 3)).toBe(1);
+    expect(puntajeDeDato('rugosidad', 3)).toBeNull(); // categoría: no tiene dato medido
+    expect(puntajeDeDato('rqd', -1)).toBeNull();
+    expect(puntajeMax('rqd')).toBe(20);
+    expect(puntajeMax('persistencia')).toBe(6);
+  });
+});

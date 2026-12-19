@@ -37,7 +37,7 @@ export function riesgoPropuesto(r: Reporte): { nivel: Nivel; motivos: string[] }
     if (k.peso < 1) continue;
     const rg = riesgoCuna(k, p, e);
     const donde = k.zona === 'CORONA' ? 'corona' : k.zona === 'HD' ? 'H.D.' : 'H.I.';
-    if (k.zona === 'CORONA') { n = sube(n, 'Alto'); motivos.push(`cuña en ${donde} de ${k.peso.toFixed(1)} t/m que cae sin sostener${p ? ` (con el sostenimiento indicado: FS ${rg.fs.toFixed(1)})` : ''}`); }
+    if (k.zona === 'CORONA') { n = sube(n, 'Alto'); motivos.push(`cuña en ${donde} de ${k.peso.toFixed(1)} t/m que cae sin sostener`); }
     else { n = sube(n, 'Medio'); motivos.push(`cuña en ${donde} de ${k.peso.toFixed(1)} t/m`); }
     if (p && rg.nivel !== 'BAJO') motivos.push(`el sostenimiento indicado no basta para la cuña en ${donde} (FS ${rg.fs.toFixed(1)})`);
   }

@@ -12,7 +12,7 @@ export class Brujula {
   modo: Modo = 'az';
   private abs: Ang | null = null; private rel: Ang | null = null;
   private iosHeading: number | null = null; private iosOff: number | null = null; private iosBuf: number[] = [];
-  private gyro = false; private rotMag = 0; private off: number | null = null; private outlier = 0;
+  private gyro = false; private hayGiro = false; private rotMag = 0; private off: number | null = null; private outlier = 0;
   private ema: Record<string, number> = {}; private lastT = 0; private ios = esIOS();
   metodo = '';
   private hs: [string, EventListener][] = [];
@@ -43,12 +43,14 @@ export class Brujula {
     });
     on('devicemotion', (e: DeviceMotionEvent) => {
       const r = e.rotationRate;
-      if (r && (r.alpha != null || r.beta != null)) { this.rotMag = Math.hypot(r.alpha ?? 0, r.beta ?? 0, r.gamma ?? 0); this.gyro = true; }
+      if (r && (r.alpha != null || r.beta != null)) { this.rotMag = Math.hypot(r.alpha ?? 0, r.beta ?? 0, r.gamma ?? 0); this.gyro = true; this.hayGiro = true; }
     });
     return null;
   }
   detener() { for (const [n, f] of this.hs) window.removeEventListener(n, f); this.hs = []; }
   get necesitaEcharIOS() { return this.ios && this.iosOff == null; }
+  /** Velocidad de giro del celular (°/s) según el giroscopio; null si el equipo no lo entrega. */
+  get giro(): number | null { return this.gyro && this.hayGiro ? this.rotMag : null; }
   /** Vertical hacia arriba en ejes del celular (x derecha, y hacia el borde superior, z saliendo de la pantalla). Solo gravedad. */
   arriba(): [number, number, number] | null {
     const A = this.rel ?? this.abs; if (!A || A.b == null || A.g == null) return null;

@@ -123,7 +123,7 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   if (rec.planta || rec.pdf?.planta) L.imagen(rec.planta, 'png', [cF, f0, 24, f1 + 1], rec.pdf?.planta);
   alto(fc, fc, 10);
   put(fc, 0, cF - 1, 'Amarillo: diaclasas · rojo: fallas', { tam: 5, i: true });
-  put(fc, cF, 23, rec.con3d ? `${d.labor || 'Labor'} · ${d.desde || '—'} a ${d.hasta || '—'} · cuñas por riesgo a lo largo del avance; planta (norte arriba) en la esquina` : `${d.labor || 'Labor'}${d.azimut != null ? ` · Az ${Math.round(d.azimut)}°` : ''} · fallas, vetas y contactos en su posición`, { tam: 5.2, i: true });
+  put(fc, cF, 23, rec.con3d ? `${d.labor || 'Labor'} · ${d.desde || '—'} a ${d.hasta || '—'} · cuñas por riesgo a lo largo del avance; planta (norte arriba) a la izquierda` : `${d.labor || 'Labor'}${d.azimut != null ? ` · Az ${Math.round(d.azimut)}°` : ''} · fallas, vetas y contactos en su posición`, { tam: 5.2, i: true });
 
   // ---- sección antes del desatado | con sostenimiento, cada una con su factor de seguridad ----
   const b0 = fc + 1, s0 = b0 + 1, s1 = s0 + 13, sc = s1 + 1;

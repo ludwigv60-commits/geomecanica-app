@@ -77,7 +77,7 @@ export function aplicarPlantilla(r: Reporte, p: Plantilla): Reporte {
       if (v != null && libre(`q.${k}`, r.q[z][k] == null)) { n.q[z][k] = v; sug.add(`q.${k}`); }
     }
   }
-  if (b.jv != null && libre('jv', r.jv == null)) { n.jv = b.jv; sug.add('jv'); }
+  if (b.jv != null && !(r.manual ?? []).includes('jv') && libre('jv', r.jv == null)) { n.jv = b.jv; sug.add('jv'); }
   if (ZONAS.every(z => !r.litologia[z]) && b.litologia.CORONA) n.litologia = { HI: b.litologia.CORONA, CORONA: b.litologia.CORONA, HD: b.litologia.CORONA };
   n.sugeridos = [...sug];
   return n;

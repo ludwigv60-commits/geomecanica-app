@@ -12,6 +12,7 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
   const video = useRef<HTMLVideoElement>(null);
   const [vista, setVista] = useState<{ a?: number; b?: number } | null>(null);
   const [estable, setEstable] = useState(false);
+  const [mov, setMov] = useState<{ sd: number; giro: number | null; metodo: string } | null>(null); // variación real de la lectura (°) y giro (°/s)
   const [interf, setInterf] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [iniciado, setIniciado] = useState(false);
@@ -128,6 +129,7 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
           const w = buf.current;
           const sd = modo === 'az' ? circStats(w.map(x => x.az!)).sd : Math.max(linStats(w.map(x => x.dip!)).sd, circStats(w.map(x => x.dd!)).sd);
           setEstable(w.length > 20 && sd < 0.8);
+          setMov(w.length > 20 ? { sd, giro: br.giro, metodo: br.metodo } : null);
           const g = w.filter(x => x.gm != null).map(x => x.gm!);
           setInterf(g.length > 20 && circStats(g).sd > 3);
         }
@@ -193,7 +195,10 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
       }
       const l = resumir(w, modo, decl, conv, b.current?.metodo ?? '');
       try { navigator.vibrate?.(80); } catch { /* opcional */ }
+      // estructuras: una lectura que se movió durante los 3 s no se acepta (se repite); azimut y foto solo avisan
+      if (l.sd > 2 && modo === 'pl') { setMsg(`El celular se movió durante la medición (variación ±${l.sd.toFixed(1)}°). No se registró: apóyelo firme y repita.`); return; }
       if (l.sd > 2) setMsg(`Lectura inestable (±${l.sd.toFixed(1)}°). Conviene repetir.`);
+      else setMsg(null);
       onListo(l, img);
     }, foto ? 1500 : 3000);
   };
@@ -281,10 +286,11 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
               ? <><b>{fmt(vAz, true)}°</b><small>azimut UTM · cámara {vista?.b != null ? `${vista.b.toFixed(0)}°` : '—'}</small></>
               : <><b>{fmt(vista?.a)}° / {fmt(vDd, true)}°</b><small>dip / dip direction UTM</small></>}
           </div>
-          <Nivel modo={modo} u={arriba} quieto={estable} />
+          {modo === 'az' ? <Nivel modo={modo} u={arriba} quieto={estable} /> : <Estabilidad mov={mov} midiendo={midiendo} />}
           <div className="chips">
-            <span className={estable ? 'chip ok' : 'chip'}>{estable ? 'ESTABLE' : 'Quieto…'}</span>
+            {modo === 'az' && <span className={estable ? 'chip ok' : 'chip'}>{estable ? 'ESTABLE' : 'Quieto…'}</span>}
             {interf && <span className="chip mal">Interferencia magnética</span>}
+            {modo === 'pl' && mov?.metodo === 'android-brujula-filtrada' && <span className="chip mal">Sin giroscopio: precisión menor</span>}
           </div>
           {modo === 'pl' && vista?.a != null && vista.a < 15 && <p className="alerta">Plano casi horizontal ({vista.a.toFixed(0)}°): el dip dir es poco confiable. Con este dip, 1° de inclinación de costado mueve el dip dir unos {Math.min(90, Math.round(1 / Math.sin(Math.max(1, vista.a) * Math.PI / 180)))}°. Apoye bien el celular y anote el dip dir solo como referencia.</p>}
           {modo === 'pl' && vista?.a != null && vista.a > 82 && <p className="alerta">Plano casi vertical ({vista.a.toFixed(0)}°): si el celular pasa de un lado a otro de la vertical, el dip dir salta 180°. Mantenga la pantalla siempre hacia el mismo lado; el promedio ya corrige ese salto.</p>}
@@ -308,7 +314,23 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
   );
 }
 
-/** Ojo de pollo (nivel circular). La burbuja va siempre al lado más alto, como en una brújula Brunton.
+/** Indicador de estabilidad para medir estructuras. No es un nivel: el celular va inclinado sobre la cara, así que
+ *  no se pide que esté horizontal. Muestra cuánto varió la lectura (dip / dip dir) en el último segundo y medio y,
+ *  si el celular tiene giroscopio, a qué velocidad gira. Todo sale de los sensores, no es una animación. */
+function Estabilidad({ mov, midiendo }: { mov: { sd: number; giro: number | null } | null; midiendo: boolean }) {
+  if (!mov) return <div className="estab espera" role="status"><b>Esperando sensores…</b><small>Mantenga el celular apoyado en la cara de la estructura.</small></div>;
+  const MAX = 3, LIM = 0.8, nivel = mov.sd < LIM ? 'ok' : mov.sd < 2 ? 'medio' : 'mal';
+  const txt = nivel === 'ok' ? 'ESTABLE' : nivel === 'medio' ? 'CASI QUIETO' : 'EN MOVIMIENTO';
+  return (
+    <div className={`estab ${nivel}`} role="status" aria-label={`Estabilidad: ${txt}, variación ${mov.sd.toFixed(1)} grados`}>
+      <div className="estab-cab"><b>{midiendo ? 'MIDIENDO…' : txt}</b><span>variación ±{mov.sd.toFixed(1)}°</span></div>
+      <div className="estab-barra"><i className="lim" style={{ left: `${(LIM / MAX) * 100}%` }} /><i className="marca" style={{ left: `${(Math.min(MAX, mov.sd) / MAX) * 100}%` }} /></div>
+      <small>{nivel === 'ok' ? 'Lectura quieta: puede registrar. El celular puede estar inclinado.' : 'Apoye el dorso del celular firme sobre la cara y no lo mueva.'}{mov.giro != null ? ` Giro ${mov.giro.toFixed(0)} °/s.` : ''}</small>
+    </div>
+  );
+}
+
+/** Ojo de pollo (nivel circular). Solo se usa para el azimut de la labor. La burbuja va siempre al lado más alto, como en una brújula Brunton.
  *  Azimut: centrada = celular vertical y sin ladear. Plano: muestra hacia dónde y cuánto buza la cara donde está apoyado. */
 function Nivel({ modo, u, quieto, chico }: { modo: Modo; u: [number, number, number] | null; quieto: boolean; chico?: boolean }) {
   if (!u) return null;
