@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $Raiz)) { throw "No existe: $Raiz" }
 $base = Join-Path $env:LOCALAPPDATA 'LK Geomecanica'
 New-Item -ItemType Directory -Force -Path $base | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LK-Recibir.ps1'), (Join-Path $PSScriptRoot 'LK-Recibir.vbs') -Destination $base -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LK-Recibir.ps1'), (Join-Path $PSScriptRoot 'LK-Recibir.vbs'), (Join-Path $PSScriptRoot 'desinstalar.ps1') -Destination $base -Force
 [IO.File]::WriteAllText((Join-Path $base 'config.json'), (@{ puente = $Puente; raiz = $Raiz } | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 $accion = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + (Join-Path $base 'LK-Recibir.vbs') + '"')
 $cada = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)
