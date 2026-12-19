@@ -53,6 +53,8 @@ describe('Exportación', () => {
     const out = await generarPdf(reporte259(), readFileSync('public/plantilla/formato.pdf'));
     writeFileSync('/tmp/claude-0/exp/259.pdf', out);
     expect(out.byteLength).toBeGreaterThan(10000);
+    const { PDFDocument } = await import('pdf-lib');
+    expect((await PDFDocument.load(out)).getPageCount()).toBe(1); // formato AESA: solo la página 1, sin anexos
   });
 });
 

@@ -11,7 +11,7 @@ import { aPuntos, vistaPlanta, vistaSeccion, type Vista } from './croquis';
 import { COLOR_CAE, COLOR_RIESGO, analizarCunas, fsTxt, graficoFS, resumen, tablaCunas, vistaCunas } from './cunas2d';
 import { calcular } from '../calc';
 import type { Imagenes3D } from './imagenes3d';
-import { hojaCunas3D, plantaConPerspectiva } from './hoja3d';
+import { plantaConPerspectiva } from './hoja3d';
 
 // azul lapicero, como en los reportes llenados a mano; negro si así se eligió (impresora sin azul)
 const tintaRgb = () => (tinta() === 'negro' ? rgb(0, 0, 0) : rgb(0.05, 0.2, 0.62));
@@ -95,9 +95,7 @@ export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array
   }
   const negrita = await doc.embedFont(StandardFonts.HelveticaBold);
   await croquis(doc, page, font, negrita, r, img3d, listas);
-  if (img3d) await hojaCunas3D(doc, font, negrita, r, img3d);
-  anexoCunas(doc, font, negrita, r);
-  await anexoFotos(doc, font, r);
+  // Formato AESA: SOLO la página 1 (pedido del usuario 19-dic; sin hojas anexas de cuñas, 3D ni fotos).
   doc.setTitle(`Indicación Geomecánica ${r.labor} ${r.desde}`);
   doc.setProducer('App Geomecánica (PRT-JS-CLD-16)');
   return doc.save();
