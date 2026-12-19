@@ -76,9 +76,12 @@ export async function generarPdf(r: Reporte, plantilla: ArrayBuffer | Uint8Array
       const [x0, y0, x1, y1] = rect;
       escribir(page, font, [x0 + 30, y0, x1, y1], dato, false, 'izq');
     } else if (c.clave === 'cobertura') {
-      // la cobertura va en la misma fila de la labor, a la derecha
-      const [, y0, x1, y1] = celdas.labor!;
-      escribir(page, font, [x1 - 150, y0, x1 - 3, y1], valor, false, 'centro');
+      // la cobertura va en la fila de la labor, en recuadros como ANCHO y ALTO: rótulo en negrita + valor
+      const [, y0, x1, y1] = celdas.labor!, xa = 299.9, xb = 348.1, neg = await doc.embedFont(StandardFonts.HelveticaBold);
+      for (const x of [xa, xb]) page.drawLine({ start: { x, y: y0 - 0.9 }, end: { x, y: y1 + 0.9 }, thickness: 0.5, color: rgb(0, 0, 0) });
+      const rot = 'COBERTURA (m)', tam = 5, w = neg.widthOfTextAtSize(rot, tam);
+      page.drawText(rot, { x: xa + (xb - xa - w) / 2, y: y0 + (y1 - y0 - tam * 0.7) / 2, size: tam, font: neg, color: rgb(0, 0, 0) });
+      escribir(page, font, [xb + 1, y0, x1 - 1, y1], valor.replace(/^COBERTURA \(m\):\s*/, ''), false, 'centro');
     } else if (c.clave === 'otroLong') {
       const [x0, y0, x1, y1] = rect;
       escribir(page, font, [x0 + 18, y0, x1, y1], valor.replace(/^OTRO:\s*/, ''), false, 'izq');

@@ -149,5 +149,5 @@ export function lineasSostenimiento(r: Reporte): string[] {
 /** Cobertura que va en la cabecera del formato (fila de la labor), según la rampa y el PK. Vacío si no se puede calcular. */
 export function textoCobertura(r: Reporte, listas?: Partial<Listas>): string {
   const cob = cobertura(r, listas?.coberturas, listas?.coberturaJusta !== false), rampa = rampaDe(r);
-  return cob ? `COBERTURA: ${cob.m} m${rampa ? ` (Rampa ${rampa})` : ''}` : '';
+  return cob ? `COBERTURA (m): ${cob.m}${rampa ? `  ·  Rampa ${rampa}` : ''}` : '';
 }
