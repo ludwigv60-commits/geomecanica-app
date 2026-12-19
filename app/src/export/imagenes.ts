@@ -121,6 +121,6 @@ export async function fotoConTrazas(r: Reporte, f: FotoZona, maxLado = 1600): Pr
       ctx.fillStyle = '#000'; ctx.fillText(t, 0, 0); ctx.restore();
     }
   }
-  const b = await new Promise<Blob | null>(ok => cv.toBlob(ok, 'image/jpeg', 0.9));
+  const b = await new Promise<Blob | null>(ok => cv.toBlob(ok, 'image/jpeg', 0.95));
   return b ? new Uint8Array(await b.arrayBuffer()) : null;
 }

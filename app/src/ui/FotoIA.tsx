@@ -318,10 +318,10 @@ export function FotoIA({ r, setR, historial, decl, conv, onMedir, simple }: Prop
     let az: number | undefined;
     try { const ru = rumboExif(await file.arrayBuffer()); if (ru) az = Math.round(toGrid(ru.dir, ru.ref === 'M' ? decl : 0, conv) * 10) / 10; } catch { /* sin EXIF */ }
     const i = await cargar(URL.createObjectURL(file));
-    const k = Math.min(1, 3000 / Math.max(i.width, i.height));
+    const k = Math.min(1, 4000 / Math.max(i.width, i.height));
     const cv = Object.assign(document.createElement('canvas'), { width: Math.round(i.width * k), height: Math.round(i.height * k) });
     cv.getContext('2d')!.drawImage(i, 0, 0, cv.width, cv.height);
-    await agregar(cv.toDataURL('image/jpeg', 0.92), az, az != null ? 0 : undefined);
+    await agregar(cv.toDataURL('image/jpeg', 0.95), az, az != null ? 0 : undefined);
     if (zona === 'FRENTE') setEstado(az != null ? `Azimut tomado de la foto (rumbo de la cámara guardado por el celular): ${az}° UTM. Revíselo: vale si la foto se tomó mirando de frente por el eje de la labor.` : 'Esta foto no trae el rumbo de la cámara. Para llenar el azimut solo, tome la foto con 📷 desde la app o active en el iPhone: Ajustes › Privacidad › Localización › Cámara.');
   };
 

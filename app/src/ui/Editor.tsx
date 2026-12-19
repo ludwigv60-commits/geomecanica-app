@@ -17,7 +17,8 @@ import { Medidor } from './Medidor';
 import { consejos } from '../ia/sugerencias';
 import { redactarCondicion } from '../ia/redaccion';
 import { textoFamilia } from '../ia/anotacion';
-import { entregar, nombreArchivo, MIME_PDF, MIME_XLSX } from '../export/compartir';
+import type { ArchivoEnvio } from '../export/onedrive';
+import { bytesDeDataUrl, entregar, entregarVarios, nombreArchivo, MIME_JPG, MIME_PDF, MIME_XLSX } from '../export/compartir';
 import { aSvg, vistaSeccion } from '../export/croquis';
 import { PlantaEditable } from './PlantaEditable';
 import { vistaEstereo } from '../export/estereo';
@@ -746,9 +747,98 @@ function Resumen({ r, c, listas, onEnviar }: { r: Reporte; c: ReturnType<typeof 
 function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnviar?: (r: Reporte) => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [listo, setListo] = useState<{ datos: Uint8Array; nombre: string; mime: string; tipo: string } | null>(null);
+  const [msgE, setMsgE] = useState<string | null>(null);
+  const [listoVarios, setListoVarios] = useState<{ archivos: ArchivoEnvio[]; carpeta: string; resumen: string } | null>(null);
+  const [pendiente, setPendiente] = useState<{ p: { archivos: ArchivoEnvio[]; raiz: string; resumen: string; titulo: string }; grupos: ArchivoEnvio[][] } | null>(null);
   // si el mapeo cambia (volvió a otra ventana y cambió algo), el archivo ya generado queda viejo: se descarta
   useEffect(() => { setListo(null); setMsg(null); }, [r]);
   const [color, setColor] = useState<Tinta>(tinta());
+  type Img3d = Awaited<ReturnType<typeof import('../export/imagenes3d').imagenes3d>>;
+  /** PDF o Excel del reporte modelo (formato + ficha VG en una hoja A4). */
+  const generarModelo = async (tipo: 'xlsx' | 'pdf', img3d: Img3d): Promise<{ datos: Uint8Array; nombre: string }> => {
+    let datos: Uint8Array;
+    const mx = await import('../export/modeloXlsx');
+    // logos de AESA y Marcobre desde la plantilla oficial que ya trae la app
+    const logos = await fetch('./plantilla/formato.xlsx').then(x => x.ok ? x.arrayBuffer() : null).then(b => b ? mx.logosDePlantilla(new Uint8Array(b)) : {}).catch(() => ({}));
+    if (tipo === 'pdf') datos = await (await import('../export/modeloPdf')).generarModeloPdf(r, listas, { ...logos, img3d });
+    else {
+      const im = await import('../export/imagenes');
+      const v = await im.vistasPng(r, true, img3d?.apaisada ?? img3d?.caja, listas).catch(() => ({} as { planta?: Uint8Array; seccion?: Uint8Array }));
+      const fr = (r.fotos ?? []).find(x => x.zona === 'FRENTE') ?? r.fotos?.[0];
+      const frente = fr ? await im.fotoConTrazas(r, fr).catch(() => null) : null;
+      datos = await mx.generarModeloXlsx(r, listas, { ...logos, planta: v.planta, seccion: v.seccion, fs: (v as { fs?: Uint8Array }).fs, frente: frente ?? undefined, con3d: !!img3d?.caja && !!v.planta });
+    }
+    const { nombreModelo } = await import('../export/modelo');
+    return { datos, nombre: nombreModelo(r, tipo) };
+  };
+  /** Paquete para la carpeta de OneDrive (MAPEOS LUDWIG): PDF y Excel del reporte modelo, base de datos en Excel con
+   *  todos los mapeos y las fotos tal cual se guardaron (sin volver a comprimirlas) más una copia con las trazas.
+   *  Con el puente de Google configurado sale solo (sin menús ni permisos); si no, por el menú Compartir. */
+  const prepararPaquete = async () => {
+    setMsgE('Generando la vista 3D…');
+    const cz = calcular(r).zonas, img3d = await (await import('../export/imagenes3d')).imagenes3d(r, { HI: cz.HI.total, CORONA: cz.CORONA.total, HD: cz.HD.total }).catch(() => null);
+    setMsgE('Generando el PDF del reporte modelo…');
+    const pdf = await generarModelo('pdf', img3d);
+    setMsgE('Generando el Excel del reporte modelo…');
+    const xls = await generarModelo('xlsx', img3d);
+    setMsgE('Generando la base de datos en Excel…');
+    const [{ listarReportes }, { fila, FILTRO_VACIO }, { excelDe }] = await Promise.all([import('../store'), import('../panel/centro'), import('../panel/vistas')]);
+    const todos = (await listarReportes()).map(migrar);
+    const base = await excelDe(todos.map(x => fila(x, listas)), FILTRO_VACIO);
+    // hora del envío en cada nombre: si reenvía el mismo reporte corregido, no choca con el archivo anterior de la carpeta
+    const hoy = new Date(), dd = (n: number) => String(n).padStart(2, '0');
+    const f8 = `${hoy.getFullYear()}-${dd(hoy.getMonth() + 1)}-${dd(hoy.getDate())}`, hm = `${dd(hoy.getHours())}${dd(hoy.getMinutes())}`;
+    const raiz = pdf.nombre.replace(/\.pdf$/i, ''), sello = (n: string) => n.replace(/(\.[a-z0-9]+)$/i, `_${hm}$1`);
+    const archivos: ArchivoEnvio[] = [
+      { datos: pdf.datos, nombre: sello(pdf.nombre), tipo: MIME_PDF }, { datos: xls.datos, nombre: sello(xls.nombre), tipo: MIME_XLSX },
+      { datos: base, nombre: `BASE_DE_DATOS_MAPEOS_${f8}_${hm}.xlsx`, tipo: MIME_XLSX },
+    ];
+    setMsgE('Preparando las fotos en calidad completa…');
+    const im = await import('../export/imagenes');
+    for (const [i, ft] of (r.fotos ?? []).entries()) {
+      const z = String(ft.zona).replace(/[^\w]+/g, '_'), n = `${raiz}_foto${i + 1}_${z}_${hm}`;
+      archivos.push({ datos: bytesDeDataUrl(ft.data), nombre: `${n}.jpg`, tipo: MIME_JPG });
+      const tr = await im.fotoConTrazas(r, ft, 8000).catch(() => null); // mismo tamaño que la original
+      if (tr) archivos.push({ datos: tr, nombre: `${n}_con_trazas.jpg`, tipo: MIME_JPG });
+    }
+    const nf = (r.fotos ?? []).length, mb = archivos.reduce((s2, a) => s2 + a.datos.length, 0) / 1048576;
+    const resumen = `${archivos.length} archivos (${mb.toFixed(1)} MB): PDF y Excel del reporte modelo, base de datos con ${todos.length} mapeo${todos.length === 1 ? "" : "s"}${nf ? ` y ${nf} foto${nf > 1 ? 's' : ''} (original y con trazas)` : ', sin fotos'}`;
+    return { archivos, raiz, resumen, titulo: `${r.labor || 'labor'} ${r.desde ?? ''}-${r.hasta ?? ''} ${r.fecha || ''}`.replace(/\s+/g, ' ').trim() };
+  };
+  type Paquete = Awaited<ReturnType<typeof prepararPaquete>>;
+  /** Envío automático por el puente. `grupos` = solo lo que faltó en un intento anterior. */
+  const porPuente = async (p: Paquete, grupos?: ArchivoEnvio[][]) => {
+    const od = await import('../export/onedrive'), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO;
+    setPendiente(null);
+    try {
+      const n = await od.enviarACarpeta(listas.puenteUrl!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
+      setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Aparece en la carpeta en 1 a 5 minutos.`);
+    } catch (e) {
+      if (e instanceof od.PuenteAntiguo) {
+        setMsgE('El puente de Google aún no está actualizado para enviar a la carpeta. Mientras tanto se abre el menú Compartir.');
+        const res = await entregarVarios(p.archivos, p.raiz);
+        if (res === 'tocar') setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen });
+        return;
+      }
+      if (e instanceof od.EnvioIncompleto) {
+        setPendiente({ p, grupos: e.faltan });
+        const ya = e.total - e.faltan.length;
+        setMsgE(`⚠️ No se terminó de enviar: ${e.message}${ya ? ` Ya salieron ${ya} de ${e.total} partes.` : ''} Toque Reintentar cuando tenga señal (solo manda lo que faltó).`);
+        return;
+      }
+      setMsgE(`⚠️ No se pudo enviar: ${(e as Error).message}`);
+    }
+  };
+  const enviarCarpeta = async () => {
+    setListo(null); setListoVarios(null); setPendiente(null);
+    try {
+      const p = await prepararPaquete();
+      if (listas.puenteUrl) { await porPuente(p); return; }
+      const res = await entregarVarios(p.archivos, p.raiz);
+      if (res === 'tocar') { setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen }); setMsgE(`Listo: ${p.resumen}. Toque el botón para enviarlos.`); return; }
+      setMsgE(`${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${p.resumen}.${res === 'compartido' ? ' En el menú elija OneDrive y la carpeta MAPEOS.' : ''}`);
+    } catch (e) { setMsgE(`No se pudo preparar el envío: ${(e as Error).message ?? String(e)}`); }
+  };
   const bajar = async (tipo: 'xlsx' | 'pdf', modelo = false) => {
     setMsg('Generando…'); setListo(null);
     try {
@@ -757,20 +847,8 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       const cz = calcular(r).zonas, img3d = await (await import('../export/imagenes3d')).imagenes3d(r, { HI: cz.HI.total, CORONA: cz.CORONA.total, HD: cz.HD.total }).catch(() => null);
       setMsg('Generando…');
       if (modelo) {
-        let datos: Uint8Array;
-        const mx = await import('../export/modeloXlsx');
-        // logos de AESA y Marcobre desde la plantilla oficial que ya trae la app
-        const logos = await fetch('./plantilla/formato.xlsx').then(x => x.ok ? x.arrayBuffer() : null).then(b => b ? mx.logosDePlantilla(new Uint8Array(b)) : {}).catch(() => ({}));
-        if (tipo === 'pdf') datos = await (await import('../export/modeloPdf')).generarModeloPdf(r, listas, { ...logos, img3d });
-        else {
-          const im = await import('../export/imagenes');
-          const v = await im.vistasPng(r, true, img3d?.apaisada ?? img3d?.caja, listas).catch(() => ({} as { planta?: Uint8Array; seccion?: Uint8Array }));
-          const fr = (r.fotos ?? []).find(x => x.zona === 'FRENTE') ?? r.fotos?.[0];
-          const frente = fr ? await im.fotoConTrazas(r, fr).catch(() => null) : null;
-          datos = await mx.generarModeloXlsx(r, listas, { ...logos, planta: v.planta, seccion: v.seccion, fs: (v as { fs?: Uint8Array }).fs, frente: frente ?? undefined, con3d: !!img3d?.caja && !!v.planta });
-        }
-        const { nombreModelo } = await import('../export/modelo');
-        const nombre = nombreModelo(r, tipo), mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF, t = tipo === 'xlsx' ? 'Excel' : 'PDF';
+        const { datos, nombre } = await generarModelo(tipo, img3d);
+        const mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF, t = tipo === 'xlsx' ? 'Excel' : 'PDF';
         const rp = rampaDe(r), aviso = !rp ? ' Ojo: sin cobertura (marque la rampa).' : '';
         const res = await entregar(datos, nombre, mime);
         if (res === 'tocar') { setListo({ datos, nombre, mime, tipo: `${t} del reporte modelo` }); setMsg(`Listo. Toque el botón para guardar o enviar.${aviso}`); return; }
@@ -804,6 +882,19 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         <button type="button" aria-pressed={color === 'negro'} className={color === 'negro' ? 'sel' : ''} onClick={() => { ponerTinta('negro'); setColor('negro'); }}>Negro</button>
       </div>
       <p className="tenue">Use Negro si la impresora no tiene tinta azul. Queda guardado para los siguientes reportes.</p>
+    </section>
+    <section className="tarjeta enviar-carpeta">
+      <h3>📤 Enviar a la carpeta MAPEOS <small className="tenue">OneDrive · 08 Geomecánica</small></h3>
+      <p className="tenue">{listas.puenteUrl
+        ? <>Con un toque manda el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
+        : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
+      <button className="btn primario grande" onClick={enviarCarpeta}>📤 Enviar reporte, base de datos y fotos</button>
+      {msgE && <p className="tenue" role="status">{msgE}</p>}
+      {pendiente && <button className="btn primario grande" onClick={() => { const x = pendiente; void porPuente(x.p, x.grupos); }}>🔁 Reintentar lo que faltó</button>}
+      {listoVarios && <button className="btn primario grande" onClick={async () => {
+        const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);
+        setListoVarios(null); setMsgE(res === 'tocar' ? 'El celular no abrió el menú. Vuelva a tocar Enviar.' : `${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${x.resumen}`);
+      }}>📤 Enviar los {listoVarios.archivos.length} archivos</button>}
     </section>
     <section className="tarjeta">
       <h3>1 · Formato AESA <small className="tenue">el reporte de siempre, sin combinar</small></h3>

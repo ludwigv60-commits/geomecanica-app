@@ -75,6 +75,11 @@ export function EditorListas({ listas, historialBD = 0, onHistorial, onGuardar, 
           {l.puenteUrl && <p className="ayuda">Recuerde tocar <b>Guardar</b> abajo para que quede activo.</p>}
         </section>
         <section className="tarjeta">
+          <h3>Carpeta del trabajo (OneDrive)</h3>
+          <p className="ayuda">Nombre de la carpeta dentro de <b>08 Geomecánica</b> donde llegan los reportes con 📤 Enviar. Si le cambian el nombre a la carpeta, escríbalo igual aquí.</p>
+          <label className="campo"><span>Carpeta</span><input value={l.carpetaOneDrive ?? ''} placeholder="MAPEOS LUDWIG" onChange={e => setL({ ...l, carpetaOneDrive: e.target.value.replace(/[\\/:*?"<>|#%]/g, '') || undefined })} /></label>
+        </section>
+        <section className="tarjeta">
           <h3>Brújula</h3>
           <div className="rejilla2">
             <label className="campo"><span>Declinación magnética (°)</span><NumIn signo valor={l.declinacion} on={v => setL({ ...l, declinacion: v ?? 0 })} /></label>

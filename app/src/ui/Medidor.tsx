@@ -149,7 +149,7 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
     const ew = v.clientWidth || iw, eh = v.clientHeight || ih;
     const esc = Math.max(ew / iw, eh / ih);
     const sw = ew / esc / dz, sh = eh / esc / dz, sx = (iw - sw) / 2, sy = (ih - sh) / 2;
-    const k = Math.min(1, 3000 / Math.max(sw, sh));
+    const k = Math.min(1, 4000 / Math.max(sw, sh));
     const cv = Object.assign(document.createElement('canvas'), { width: Math.round(sw * k), height: Math.round(sh * k) });
     const ctx = cv.getContext('2d')!; ctx.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
     if (aclarar) { // poca luz: curva gamma suave (sube sombras sin quemar las luces)
@@ -158,7 +158,7 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
       for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]!]!; d[i + 1] = lut[d[i + 1]!]!; d[i + 2] = lut[d[i + 2]!]!; }
       ctx.putImageData(im, 0, 0);
     }
-    return cv.toDataURL('image/jpeg', 0.92);
+    return cv.toDataURL('image/jpeg', 0.95);
   };
   const cuadro = (): string | undefined => {
     const v = video.current; if (!v || !v.videoWidth) return undefined;
@@ -219,10 +219,10 @@ export function Medidor({ modo, titulo, decl, conv, foto, conAzimut = true, onLi
     if (!file) return;
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions).catch(() => createImageBitmap(file));
-      const k = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
+      const k = Math.min(1, 4000 / Math.max(bmp.width, bmp.height));
       const cv = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
       cv.getContext('2d')!.drawImage(bmp, 0, 0, cv.width, cv.height);
-      const img = cv.toDataURL('image/jpeg', 0.92);
+      const img = cv.toDataURL('image/jpeg', 0.95);
       const l = lecturaNativa.current ?? { modo, sd: 0, n: 0, metodo: conAzimut ? 'sin-datos-brujula' : 'sin-brujula' };
       onListo(l, img);
     } catch { setMsg('No se pudo leer la foto de la cámara.'); }
