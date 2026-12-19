@@ -812,7 +812,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     setPendiente(null);
     try {
       const n = await od.enviarACarpeta(listas.puenteUrl!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
-      setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Aparece en la carpeta en 1 a 5 minutos.`);
+      setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos (con la laptop prendida).`);
     } catch (e) {
       if (e instanceof od.PuenteAntiguo) {
         setMsgE('El puente de Google aún no está actualizado para enviar a la carpeta. Mientras tanto se abre el menú Compartir.');

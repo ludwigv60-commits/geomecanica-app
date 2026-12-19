@@ -12,16 +12,18 @@
  *  4. Copia la URL que termina en /exec y agrégale ?k=TU_CLAVE  (ejemplo: https://script.google.com/macros/s/AKfy.../exec?k=justa2026)
  *  5. En el APK: ⚙️ Configuración → "URL del puente al Centro" → pega esa URL completa.
  *
- * ENVÍO A ONEDRIVE / SHAREPOINT DEL TRABAJO (botón "📤 Enviar a MAPEOS" de la app):
- *  - Pon tu correo del trabajo en CORREO_TRABAJO. El puente le manda los archivos (PDF, Excel, base de datos y fotos)
- *    como adjuntos con el asunto "[LK-ONEDRIVE] <carpeta> | <labor>", y un flujo de Power Automate de esa cuenta
- *    los guarda en la carpeta. Si ya tenías el puente: pega este archivo encima, guarda y en Implementar →
- *    Gestionar implementaciones → ✏️ → Versión: "Nueva versión" → Implementar (la URL no cambia).
+ * ENVÍO A LA CARPETA DE ONEDRIVE DEL TRABAJO (botón "📤 Enviar" de la app), SIN CORREOS:
+ *  - La app manda los archivos aquí y el puente los guarda en tu Google Drive, en la carpeta
+ *    "LK Geomecanica - por pasar a OneDrive". El programa "LK Recibir" de tu laptop los baja cada pocos minutos
+ *    a la carpeta de OneDrive (08 Geomecánica/MAPEOS LUDWIG), revisa que llegaron completos y recién ahí los borra
+ *    del Drive. OneDrive los sube solo al SharePoint.
+ *  - Si ya tenías el puente: pega este archivo encima, guarda y en Implementar → Gestionar implementaciones → ✏️ →
+ *    Versión: "Nueva versión" → Implementar (la URL no cambia). Acepta el permiso nuevo de Google Drive.
  */
 const CLAVE = 'CAMBIA_ESTA_CLAVE';
 const PARTE = 300000;          // caracteres por correo (los mapeos con fotos se parten en varios correos del mismo hilo)
 const ASUNTO = '[MAPEO-LK]';
-const CORREO_TRABAJO = 'TU_CORREO_DEL_TRABAJO'; // ej. nombre@empresa.com.pe (solo vive en tu script, no en la app)
+const CARPETA_DRIVE = 'LK Geomecanica - por pasar a OneDrive';
 
 function doPost(e) {
   try {
@@ -47,23 +49,50 @@ function doPost(e) {
   }
 }
 
-/** Archivos para la carpeta de OneDrive/SharePoint: van como adjuntos al correo del trabajo (máx. 25 MB por correo;
- *  la app ya los reparte en varios envíos si hace falta). */
+/** Archivos para la carpeta de OneDrive del trabajo: se guardan en el Drive hasta que la laptop los baje. */
 function aCarpeta(p) {
-  if (!/@/.test(CORREO_TRABAJO)) return { ok: false, error: 'correo' };
   if (!Array.isArray(p.archivos) || !p.archivos.length) return { ok: false, error: 'sin archivos' };
-  const adj = p.archivos.map(function (a) { return Utilities.newBlob(Utilities.base64Decode(a.b64), a.tipo || 'application/octet-stream', a.nombre); });
-  const carpeta = String(p.carpeta || 'MAPEOS LUDWIG').replace(/[|\[\]]/g, ' ').trim();
-  const titulo = String(p.titulo || '').replace(/[|\[\]]/g, ' ').trim();
-  const asunto = '[LK-ONEDRIVE] ' + carpeta + ' | ' + titulo + (p.partes > 1 ? ' (' + p.parte + '/' + p.partes + ')' : '');
-  const lista = p.archivos.map(function (a) { return '• ' + a.nombre; }).join('\n');
-  GmailApp.sendEmail(CORREO_TRABAJO, asunto, 'Archivos del aplicativo LK Geomecánica para la carpeta ' + carpeta + ':\n' + lista, { attachments: adj, name: 'LK Geomecánica' });
-  return { ok: true, archivos: adj.length };
+  const carpeta = limpio(p.carpeta) || 'MAPEOS LUDWIG';
+  const dir = carpetaDrive();
+  const n = p.archivos.map(function (a) {
+    const f = dir.createFile(Utilities.newBlob(Utilities.base64Decode(a.b64), a.tipo || 'application/octet-stream', limpio(a.nombre) || 'archivo'));
+    f.setDescription(JSON.stringify({ carpeta: carpeta, titulo: String(p.titulo || ''), tam: f.getSize() }));
+    return f;
+  }).length;
+  return { ok: true, archivos: n };
+}
+function limpio(t) { return String(t || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\.\.+/g, '.').trim().slice(0, 150); }
+function carpetaDrive() {
+  const it = DriveApp.getFoldersByName(CARPETA_DRIVE);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(CARPETA_DRIVE);
+}
+/** Solo archivos que están en la carpeta del puente (nunca otro archivo del Drive). */
+function archivoDelPuente(id) {
+  const f = DriveApp.getFileById(id), ps = f.getParents(), dir = carpetaDrive().getId();
+  while (ps.hasNext()) if (ps.next().getId() === dir) return f;
+  throw new Error('no es del puente');
 }
 
 /** Para probar en el navegador que la URL está bien: abre la URL /exec?k=TU_CLAVE y debe decir {"ok":true,"puente":"LK"}. */
+// Con ?accion=… lo usa el programa LK Recibir de la laptop: pendientes (lista), archivo (contenido) y hecho (borra).
 function doGet(e) {
-  return salida(e && e.parameter && e.parameter.k === CLAVE ? { ok: true, puente: 'LK' } : { ok: false, error: 'clave' });
+  const q = (e && e.parameter) || {};
+  if (q.k !== CLAVE) return salida({ ok: false, error: 'clave' });
+  try {
+    if (q.accion === 'pendientes') {
+      const out = [], it = carpetaDrive().getFiles();
+      while (it.hasNext()) {
+        const f = it.next(); let d = {};
+        try { d = JSON.parse(f.getDescription() || '{}'); } catch (x) { d = {}; }
+        out.push({ id: f.getId(), nombre: f.getName(), carpeta: d.carpeta || 'MAPEOS LUDWIG', tam: f.getSize(), fecha: f.getDateCreated().toISOString() });
+      }
+      return salida({ ok: true, archivos: out });
+    }
+    // texto base64 puro (no JSON): así PowerShell no tiene que leer un JSON de varios MB
+    if (q.accion === 'archivo') return ContentService.createTextOutput(Utilities.base64Encode(archivoDelPuente(q.id).getBlob().getBytes())).setMimeType(ContentService.MimeType.TEXT);
+    if (q.accion === 'hecho') { archivoDelPuente(q.id).setTrashed(true); return salida({ ok: true }); }
+    return salida({ ok: true, puente: 'LK', carpetas: true });
+  } catch (err) { return salida({ ok: false, error: String(err) }); }
 }
 
 function salida(o) {

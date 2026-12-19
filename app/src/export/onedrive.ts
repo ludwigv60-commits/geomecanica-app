@@ -1,6 +1,6 @@
 // Envío automático a la carpeta de OneDrive/SharePoint del trabajo (08 Geomecánica/MAPEOS LUDWIG), con un toque:
-// la app manda los archivos al puente de la cuenta Google (el mismo del Centro); el puente los reenvía como adjuntos
-// al correo del trabajo y un flujo de Power Automate de esa cuenta los guarda en la carpeta. El celular no pide
+// la app manda los archivos al puente de la cuenta Google (el mismo del Centro); el puente los guarda en su Drive y el
+// programa "LK Recibir" de la laptop (carpeta laptop/ del repo) los baja a la carpeta de OneDrive. Sin correos. El celular no pide
 // permisos ni abre menús. Los archivos van tal cual (sin volver a comprimir las fotos).
 export const CARPETA_DEFECTO = 'MAPEOS LUDWIG';
 /** Máximo por correo (archivos sin codificar): Gmail acepta 25 MB de adjuntos y la codificación agrega ~33 %. */
@@ -53,7 +53,6 @@ async function enviarParte(url: string, carpeta: string, titulo: string, g: Arch
     try { j = JSON.parse(t); } catch { throw new Error('Google no respondió como el puente. Revise la URL del puente en ⚙️.'); }
     if (j.error === 'formato') throw new PuenteAntiguo();
     if (j.error === 'clave') throw new Error('la clave (?k=…) de la URL del puente no coincide con la del script.');
-    if (j.error === 'correo') throw new Error('falta poner el correo del trabajo en el script del puente (CORREO_TRABAJO).');
     if (!ok || !j.ok) throw new Error(/L[ií]mite|too many|limit/i.test(t) ? 'Gmail llegó a su límite diario de correos; vuelva a intentar mañana.' : `el puente respondió: ${t.slice(0, 160)}`);
   }
 }
