@@ -51,7 +51,18 @@ export function App() {
     // Lo que va después de # nunca sale del celular, así la clave no queda en el código público.
     // Se revisa al abrir y también si la app ya estaba abierta (Safari solo cambia el # sin recargar).
     const aplicarEnlace = async (l: Listas): Promise<Listas> => {
-      const h = new URLSearchParams(location.hash.slice(1)).get('puente');
+      const q = new URLSearchParams(location.hash.slice(1));
+      // …/formulario/#flujo=URL deja vinculado el envío a la carpeta MAPEOS (flujo de Power Automate, privado).
+      const f = q.get('flujo');
+      if (f) {
+        history.replaceState(null, '', location.pathname + location.search);
+        const { esFlujo } = await import('../export/onedrive');
+        if (!esFlujo(f)) { setAviso('⚠️ El enlace para enviar a la carpeta llegó incompleto. Cópielo completo.'); return l; }
+        l = { ...l, flujoUrl: f.trim() }; await guardarListas(l).catch(() => {});
+        setAviso('📤 Listo: este celular ya envía los reportes a la carpeta MAPEOS con un toque.');
+        return l;
+      }
+      const h = q.get('puente');
       if (!h) return l;
       history.replaceState(null, '', location.pathname + location.search);
       const { problemaUrl } = await import('../export/autoenvio');
