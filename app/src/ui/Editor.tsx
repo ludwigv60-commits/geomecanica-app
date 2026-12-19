@@ -788,7 +788,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     // La base de datos sí lleva fecha y hora (cada celular tiene la suya).
     const hoy = new Date(), dd = (n: number) => String(n).padStart(2, '0');
     const f8 = `${hoy.getFullYear()}-${dd(hoy.getMonth() + 1)}-${dd(hoy.getDate())}`, hm = `${dd(hoy.getHours())}${dd(hoy.getMinutes())}`;
-    const raiz = pdf.nombre.replace(/\.pdf$/i, ''), sello = (n: string) => n; // mismo nombre = el reporte corregido reemplaza al anterior en la carpeta
+    const raiz = (await import('../export/modelo')).nombreLabor(r), sello = (n: string) => n; // mismo nombre = el reporte corregido reemplaza al anterior en la carpeta
     const archivos: ArchivoEnvio[] = [
       { datos: pdf.datos, nombre: sello(pdf.nombre), tipo: MIME_PDF }, { datos: xls.datos, nombre: sello(xls.nombre), tipo: MIME_XLSX },
       { datos: base, nombre: `BASE DE DATOS MAPEOS ${f8} ${hm}.xlsx`, tipo: MIME_XLSX },
@@ -806,6 +806,15 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     return { archivos, raiz, resumen, titulo: `${r.labor || 'labor'} ${r.desde ?? ''}-${r.hasta ?? ''} ${r.fecha || ''}`.replace(/\s+/g, ' ').trim() };
   };
   type Paquete = Awaited<ReturnType<typeof prepararPaquete>>;
+  /** Solo el PDF del formato AESA (nombre distinto al modelo Marcobre: LABOR PK … FORMATO AESA.pdf). */
+  const paqueteAesa = async (): Promise<Paquete> => {
+    setMsgE('Generando el PDF del formato AESA…');
+    const cz = calcular(r).zonas, img3d = await (await import('../export/imagenes3d')).imagenes3d(r, { HI: cz.HI.total, CORONA: cz.CORONA.total, HD: cz.HD.total }).catch(() => null);
+    const plantilla = await fetch('./plantilla/formato.pdf').then(x => { if (!x.ok) throw new Error('No se encontró la plantilla'); return x.arrayBuffer(); });
+    const datos = await (await import('../export/pdf')).generarPdf(r, plantilla, img3d, listas);
+    const { nombreAesa, nombreLabor } = await import('../export/modelo');
+    return { archivos: [{ datos, nombre: nombreAesa(r, 'pdf'), tipo: MIME_PDF }], raiz: nombreLabor(r), resumen: 'PDF del formato AESA', titulo: nombreLabor(r) };
+  };
   /** Envío automático: flujo de Power Automate de la empresa (o el puente antiguo). */
   const urlCarpeta = listas.flujoUrl || listas.puenteUrl;
   /** Envío automático por el puente. `grupos` = solo lo que faltó en un intento anterior. */
@@ -830,10 +839,10 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsgE(`⚠️ No se pudo enviar: ${(e as Error).message}`);
     }
   };
-  const enviarCarpeta = async () => {
+  const enviarCarpeta = async (cual: 'aesa' | 'marcobre' = 'marcobre') => {
     setListo(null); setListoVarios(null);
     try {
-      const p = await prepararPaquete();
+      const p = cual === 'aesa' ? await paqueteAesa() : await prepararPaquete();
       if (urlCarpeta) { await porPuente(p); return; }
       const res = await entregarVarios(p.archivos, p.raiz);
       if (res === 'tocar') { setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen }); setMsgE(`Listo: ${p.resumen}. Toque el botón para enviarlos.`); return; }
@@ -862,7 +871,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       if (vistas && r.familias.some(f => f.dip != null && f.dipdir != null) && (!vistas.planta || !vistas.seccion))
         aviso = ` Ojo: el Excel salió sin ${!vistas.planta && !vistas.seccion ? 'las vistas' : !vistas.planta ? 'la vista en planta' : 'la vista en sección'}${vistas.errores?.length ? ` (${vistas.errores.join('; ')})` : '; revise azimut, ancho y alto'}.`;
       const datos = tipo === 'xlsx' ? await (await import('../export/xlsx')).generarXlsx(r, plantilla, vistas ?? {}, listas) : await (await import('../export/pdf')).generarPdf(r, plantilla, img3d, listas);
-      const nombre = nombreArchivo(r, tipo), mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF;
+      const nombre = (await import('../export/modelo')).nombreAesa(r, tipo), mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF;
       const res = await entregar(datos, nombre, mime);
       if (res === 'tocar') { setListo({ datos, nombre, mime, tipo: tipo === 'xlsx' ? 'Excel' : 'PDF' }); setMsg(`Listo. Toque el botón para guardar o enviar el ${tipo === 'xlsx' ? 'Excel' : 'PDF'}.${aviso}`); return; }
       setMsg(res === 'descargado' ? 'Archivo descargado.' + aviso : aviso.trim() || null);
@@ -887,9 +896,13 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     <section className="tarjeta enviar-carpeta">
       <h3>📤 Enviar a la carpeta MAPEOS <small className="tenue">OneDrive · 08 Geomecánica</small></h3>
       <p className="tenue">{urlCarpeta
-        ? <>Con un toque manda el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
+        ? <>Con un toque manda el PDF del formato AESA, o el PDF y el Excel del modelo Marcobre con la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
         : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
-      <button className="btn primario grande" onClick={enviarCarpeta}>📤 Enviar reporte, base de datos y fotos</button>
+      <div className="rejilla2">
+        <button className="btn primario grande" onClick={() => enviarCarpeta('aesa')}>📤 Enviar PDF formato AESA</button>
+        <button className="btn primario grande" onClick={() => enviarCarpeta('marcobre')}>📤 Enviar modelo Marcobre, base de datos y fotos</button>
+      </div>
+      <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
       {msgE && <p className="tenue" role="status">{msgE}</p>}
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);
@@ -902,7 +915,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         <button className="btn primario" onClick={() => bajar('pdf')}>📄 PDF formato</button>
         <button className="btn primario" onClick={() => bajar('xlsx')}>📊 Excel formato</button>
       </div>
-      <h3>2 · Reporte modelo <small className="tenue">formato + ficha VG en 1 hoja A4, con cobertura</small></h3>
+      <h3>2 · Modelo Marcobre (prueba) <small className="tenue">formato + ficha VG en 1 hoja A4, con cobertura</small></h3>
       <div className="rejilla2">
         <button className="btn" onClick={() => bajar('pdf', true)}>📄 PDF modelo</button>
         <button className="btn" onClick={() => bajar('xlsx', true)}>📊 Excel modelo</button>

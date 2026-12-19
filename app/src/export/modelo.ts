@@ -102,4 +102,5 @@ export function nombreLabor(r: Reporte): string {
   const pk = [r.desde, r.hasta].map(x => (x ?? '').trim()).filter(Boolean);
   return `${lab}${pk.length ? ` PK ${pk.join(' a ')}` : ''}`.replace(/[\\/:*?"<>|#%]+/g, '-').replace(/\s+/g, ' ').trim();
 }
-export const nombreModelo = (r: Reporte, ext: string) => `${nombreLabor(r)}.${ext}`;
+export const nombreModelo = (r: Reporte, ext: string) => `${nombreLabor(r)} MODELO MARCOBRE.${ext}`;
+export const nombreAesa = (r: Reporte, ext: string) => `${nombreLabor(r)} FORMATO AESA.${ext}`;
