@@ -749,7 +749,6 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
   const [listo, setListo] = useState<{ datos: Uint8Array; nombre: string; mime: string; tipo: string } | null>(null);
   const [msgE, setMsgE] = useState<string | null>(null);
   const [listoVarios, setListoVarios] = useState<{ archivos: ArchivoEnvio[]; carpeta: string; resumen: string } | null>(null);
-  const [pendiente, setPendiente] = useState<{ p: { archivos: ArchivoEnvio[]; raiz: string; resumen: string; titulo: string }; grupos: ArchivoEnvio[][] } | null>(null);
   // si el mapeo cambia (volvió a otra ventana y cambió algo), el archivo ya generado queda viejo: se descarta
   useEffect(() => { setListo(null); setMsg(null); }, [r]);
   const [color, setColor] = useState<Tinta>(tinta());
@@ -809,10 +808,14 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
   /** Envío automático por el puente. `grupos` = solo lo que faltó en un intento anterior. */
   const porPuente = async (p: Paquete, grupos?: ArchivoEnvio[][]) => {
     const od = await import('../export/onedrive'), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO;
-    setPendiente(null);
+    const guardar = async (g: ArchivoEnvio[][], por: string) => {
+      await od.encolar(carpeta, p.titulo, g);
+      setMsgE(`📥 Guardado en el celular (${por}). Se enviará solo a la carpeta ${carpeta} apenas haya señal, aunque cierre la app.`);
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar(grupos ?? od.lotes(p.archivos), 'sin conexión'); return; }
     try {
       const n = await od.enviarACarpeta(listas.puenteUrl!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
-      setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos (con la laptop prendida).`);
+      setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos.`);
     } catch (e) {
       if (e instanceof od.PuenteAntiguo) {
         setMsgE('El puente de Google aún no está actualizado para enviar a la carpeta. Mientras tanto se abre el menú Compartir.');
@@ -820,17 +823,12 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         if (res === 'tocar') setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen });
         return;
       }
-      if (e instanceof od.EnvioIncompleto) {
-        setPendiente({ p, grupos: e.faltan });
-        const ya = e.total - e.faltan.length;
-        setMsgE(`⚠️ No se terminó de enviar: ${e.message}${ya ? ` Ya salieron ${ya} de ${e.total} partes.` : ''} Toque Reintentar cuando tenga señal (solo manda lo que faltó).`);
-        return;
-      }
+      if (e instanceof od.EnvioIncompleto) { await guardar(e.faltan, 'se cortó la señal'); return; }
       setMsgE(`⚠️ No se pudo enviar: ${(e as Error).message}`);
     }
   };
   const enviarCarpeta = async () => {
-    setListo(null); setListoVarios(null); setPendiente(null);
+    setListo(null); setListoVarios(null);
     try {
       const p = await prepararPaquete();
       if (listas.puenteUrl) { await porPuente(p); return; }
@@ -890,7 +888,6 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
       <button className="btn primario grande" onClick={enviarCarpeta}>📤 Enviar reporte, base de datos y fotos</button>
       {msgE && <p className="tenue" role="status">{msgE}</p>}
-      {pendiente && <button className="btn primario grande" onClick={() => { const x = pendiente; void porPuente(x.p, x.grupos); }}>🔁 Reintentar lo que faltó</button>}
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);
         setListoVarios(null); setMsgE(res === 'tocar' ? 'El celular no abrió el menú. Vuelva a tocar Enviar.' : `${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${x.resumen}`);

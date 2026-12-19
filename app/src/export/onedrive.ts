@@ -56,3 +56,36 @@ async function enviarParte(url: string, carpeta: string, titulo: string, g: Arch
     if (!ok || !j.ok) throw new Error(/L[ií]mite|too many|limit/i.test(t) ? 'Gmail llegó a su límite diario de correos; vuelva a intentar mañana.' : `el puente respondió: ${t.slice(0, 160)}`);
   }
 }
+
+// ── Cola en el celular: si no hay señal, el envío queda guardado y sale solo apenas haya conexión ──
+export interface EnvioPendiente { id: string; carpeta: string; titulo: string; grupos: ArchivoEnvio[][]; creado: string }
+const CLAVE_COLA = 'cola-carpeta';
+async function leerCola(): Promise<EnvioPendiente[]> { const { leerConfig } = await import('../store'); return (await leerConfig<EnvioPendiente[]>(CLAVE_COLA)) ?? []; }
+async function guardarCola(c: EnvioPendiente[]) { const { guardarConfig } = await import('../store'); await guardarConfig(CLAVE_COLA, c); }
+export async function encolar(carpeta: string, titulo: string, grupos: ArchivoEnvio[][]): Promise<void> {
+  const c = await leerCola();
+  c.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, carpeta, titulo, grupos, creado: new Date().toISOString() });
+  await guardarCola(c);
+}
+export async function enCola(): Promise<number> { return (await leerCola()).length; }
+let vaciando = false;
+/** Manda lo guardado en la cola (en orden). Devuelve cuántos envíos se completaron. Lo que no sale queda para la próxima. */
+export async function vaciarCola(url: string): Promise<number> {
+  if (vaciando || !url) return 0;
+  vaciando = true;
+  let hechos = 0;
+  try {
+    for (const p of await leerCola()) {
+      try { await enviarACarpeta(url, p.carpeta, p.titulo, [], undefined, p.grupos); }
+      catch (e) {
+        const c = await leerCola(), i = c.findIndex(x => x.id === p.id);
+        if (e instanceof EnvioIncompleto && i >= 0) { c[i] = { ...c[i]!, grupos: e.faltan }; await guardarCola(c); }
+        throw e;
+      }
+      await guardarCola((await leerCola()).filter(x => x.id !== p.id));
+      hechos++;
+    }
+  } catch { /* sin señal o puente sin actualizar: se reintenta más tarde */ }
+  finally { vaciando = false; }
+  return hechos;
+}

@@ -36,3 +36,21 @@ describe('envío a la carpeta OneDrive', () => {
     expect(n).toBe(3); // 1 ok + 1 falla + 1 reintento
   });
 });
+
+describe('cola sin señal', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('guarda lo que no salió y lo manda después', async () => {
+    const mem = new Map<string, unknown>();
+    vi.doMock('../store', () => ({ leerConfig: async (k: string) => mem.get(k), guardarConfig: async (k: string, v: unknown) => { mem.set(k, v); } }));
+    const od = await import('./onedrive');
+    await od.encolar('MAPEOS LUDWIG', 'RP', od.lotes([arch('a', 10), arch('b', 10)]));
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    vi.useFakeTimers(); const p1 = od.vaciarCola('u'); await vi.runAllTimersAsync(); expect(await p1).toBe(0); vi.useRealTimers();
+    expect(await od.enCola()).toBe(1);
+    const recibidos: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, o: RequestInit) => { recibidos.push(...JSON.parse(String(o.body)).archivos.map((a: { nombre: string }) => a.nombre)); return resp({ ok: true }); }));
+    expect(await od.vaciarCola('u')).toBe(1);
+    expect(recibidos).toEqual(['a', 'b']);
+    expect(await od.enCola()).toBe(0);
+  });
+});

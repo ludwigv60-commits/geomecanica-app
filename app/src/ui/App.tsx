@@ -97,6 +97,17 @@ export function App() {
     return () => { window.removeEventListener('online', intentar); clearInterval(t); };
   }, [reportes, listas]);
 
+  // Envíos a la carpeta de OneDrive que quedaron guardados sin señal: salen solos al volver la conexión.
+  useEffect(() => {
+    if (!listas.puenteUrl) return;
+    const url = listas.puenteUrl;
+    const vaciar = () => { import('../export/onedrive').then(m => m.vaciarCola(url)).then(n => { if (n > 0) setAuto(`📤 ${n} reporte(s) guardados sin señal ya se enviaron a la carpeta.`); }).catch(() => {}); };
+    vaciar();
+    window.addEventListener('online', vaciar);
+    const t = setInterval(vaciar, 60000);
+    return () => { window.removeEventListener('online', vaciar); clearInterval(t); };
+  }, [listas.puenteUrl]);
+
   if (vista.v === 'editor') return (
     <Editor inicial={vista.r} listas={listas} historial={[...reportes, ...bd]}
       onGuardar={async r => { await guardarReporte(r); await recargar(); }}
