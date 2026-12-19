@@ -849,6 +849,22 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsgE(`${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${p.resumen}.${res === 'compartido' ? ' En el menú elija OneDrive y la carpeta MAPEOS.' : ''}`);
     } catch (e) { setMsgE(`No se pudo preparar el envío: ${(e as Error).message ?? String(e)}`); }
   };
+  /** BD-GEOMECÁNICA: manda solo la fila del mapeo; el flujo la escribe en la tabla BDMAPEO (misma labor + PK = reemplaza). */
+  const enviarBD = async () => {
+    setListo(null); setListoVarios(null);
+    if (!listas.flujoUrl) { setMsgE('Para llenar la base hace falta la dirección del envío (Power Automate) en ⚙️.'); return; }
+    try {
+      const od = await import('../export/onedrive'), { filaBD } = await import('../export/bdGeo'), { nombreLabor } = await import('../export/modelo');
+      const fila = filaBD(r), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `BD ${nombreLabor(r)}`, extra = { tipo: 'bd', fila };
+      if (fila['Progresiva - Desde'] == null) { setMsgE('Falta el PK "Desde" del mapeo: sin él no se puede ubicar la fila en la base.'); return; }
+      const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). La base se llenará sola apenas haya señal.`); };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }
+      setMsgE('Enviando a la base de datos…');
+      try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
+      catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
+      setMsgE(`✅ Enviado a la base: ${nombreLabor(r)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.`);
+    } catch (e) { setMsgE(`⚠️ No se pudo llenar la base: ${(e as Error).message}`); }
+  };
   const bajar = async (tipo: 'xlsx' | 'pdf', modelo = false) => {
     setMsg('Generando…'); setListo(null);
     try {
@@ -898,11 +914,12 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       <p className="tenue">{urlCarpeta
         ? <>Con un toque manda el PDF del formato AESA, o el PDF y el Excel del modelo Marcobre con la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
         : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
-      <div className="rejilla2">
-        <button className="btn primario grande" onClick={() => enviarCarpeta('aesa')}>📤 Enviar PDF formato AESA</button>
-        <button className="btn primario grande" onClick={() => enviarCarpeta('marcobre')}>📤 Enviar modelo Marcobre, base de datos y fotos</button>
+      <div className="fila-envio">
+        <button className="btn primario" onClick={() => enviarCarpeta('aesa')} title="PDF del formato AESA">📄 PDF AESA</button>
+        <button className="btn primario" onClick={() => enviarCarpeta('marcobre')} title="Modelo Marcobre, base de datos y fotos">📦 Marcobre</button>
+        {listas.flujoUrl && <button className="btn primario" onClick={enviarBD} title="Llena la fila del mapeo en BD_Mapeos_Geomecanicos">🗃️ BD-GEOMECÁNICA</button>}
       </div>
-      <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
+      <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). BD-GEOMECÁNICA llena la fila del mapeo en la base. Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
       {msgE && <p className="tenue" role="status">{msgE}</p>}
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);

@@ -36,23 +36,24 @@ export class EnvioIncompleto extends Error { constructor(msg: string, public fal
 
 /** Envía todo. Devuelve cuántos correos salieron. Lanza PuenteAntiguo si el script del puente no es la versión nueva
  *  y EnvioIncompleto (con lo que falta) si se corta la señal; reintentar con `grupos` = lo que faltó. */
-export async function enviarACarpeta(url: string, carpeta: string, titulo: string, archivos: ArchivoEnvio[], avance?: (t: string) => void, grupos = lotes(archivos)): Promise<number> {
+export async function enviarACarpeta(url: string, carpeta: string, titulo: string, archivos: ArchivoEnvio[], avance?: (t: string) => void, grupos = lotes(archivos), extra?: Record<string, unknown>): Promise<number> {
+  if (!grupos.length && extra) grupos = [[]]; // envío solo de datos (ej. fila de la BD), sin archivos
   for (const [i, g] of grupos.entries()) {
-    try { await enviarParte(url, carpeta, titulo, g, i, grupos.length, avance); }
+    try { await enviarParte(url, carpeta, titulo, g, i, grupos.length, avance, extra); }
     catch (e) {
       if (e instanceof PuenteAntiguo) throw e;
       // un reintento automático por parte (cortes breves de wifi en interior mina)
-      try { await new Promise(r => setTimeout(r, 3000)); await enviarParte(url, carpeta, titulo, g, i, grupos.length, avance); }
+      try { await new Promise(r => setTimeout(r, 3000)); await enviarParte(url, carpeta, titulo, g, i, grupos.length, avance, extra); }
       catch (e2) { if (e2 instanceof PuenteAntiguo) throw e2; throw new EnvioIncompleto((e2 as Error).message, grupos.slice(i), grupos.length); }
     }
   }
   return grupos.length;
 }
 
-async function enviarParte(url: string, carpeta: string, titulo: string, g: ArchivoEnvio[], i: number, n: number, avance?: (t: string) => void) {
+async function enviarParte(url: string, carpeta: string, titulo: string, g: ArchivoEnvio[], i: number, n: number, avance?: (t: string) => void, extra?: Record<string, unknown>) {
   {
     avance?.(`Enviando ${n > 1 ? `parte ${i + 1} de ${n} ` : ''}(${(g.reduce((s, a) => s + a.datos.length, 0) / 1048576).toFixed(1)} MB)…`);
-    const cuerpo = JSON.stringify({ formato: 'carpeta-lk/1', carpeta: carpeta || CARPETA_DEFECTO, titulo, parte: i + 1, partes: n, archivos: g.map(a => ({ nombre: a.nombre, tipo: a.tipo, b64: base64(a.datos) })) });
+    const cuerpo = JSON.stringify({ formato: 'carpeta-lk/1', carpeta: carpeta || CARPETA_DEFECTO, titulo, parte: i + 1, partes: n, archivos: g.map(a => ({ nombre: a.nombre, tipo: a.tipo, b64: base64(a.datos) })), ...extra });
     if (esFlujo(url)) {
       // Power Automate responde 202 (aceptado) y crea los archivos en SharePoint por su cuenta, con sus propios reintentos.
       let r: Response;
@@ -75,13 +76,13 @@ async function enviarParte(url: string, carpeta: string, titulo: string, g: Arch
 }
 
 // ── Cola en el celular: si no hay señal, el envío queda guardado y sale solo apenas haya conexión ──
-export interface EnvioPendiente { id: string; carpeta: string; titulo: string; grupos: ArchivoEnvio[][]; creado: string }
+export interface EnvioPendiente { id: string; carpeta: string; titulo: string; grupos: ArchivoEnvio[][]; creado: string; extra?: Record<string, unknown> }
 const CLAVE_COLA = 'cola-carpeta';
 async function leerCola(): Promise<EnvioPendiente[]> { const { leerConfig } = await import('../store'); return (await leerConfig<EnvioPendiente[]>(CLAVE_COLA)) ?? []; }
 async function guardarCola(c: EnvioPendiente[]) { const { guardarConfig } = await import('../store'); await guardarConfig(CLAVE_COLA, c); }
-export async function encolar(carpeta: string, titulo: string, grupos: ArchivoEnvio[][]): Promise<void> {
+export async function encolar(carpeta: string, titulo: string, grupos: ArchivoEnvio[][], extra?: Record<string, unknown>): Promise<void> {
   const c = await leerCola();
-  c.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, carpeta, titulo, grupos, creado: new Date().toISOString() });
+  c.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, carpeta, titulo, grupos, creado: new Date().toISOString(), ...(extra ? { extra } : {}) });
   await guardarCola(c);
 }
 export async function enCola(): Promise<number> { return (await leerCola()).length; }
@@ -93,7 +94,7 @@ export async function vaciarCola(url: string): Promise<number> {
   let hechos = 0;
   try {
     for (const p of await leerCola()) {
-      try { await enviarACarpeta(url, p.carpeta, p.titulo, [], undefined, p.grupos); }
+      try { await enviarACarpeta(url, p.carpeta, p.titulo, [], undefined, p.grupos, p.extra); }
       catch (e) {
         const c = await leerCola(), i = c.findIndex(x => x.id === p.id);
         if (e instanceof EnvioIncompleto && i >= 0) { c[i] = { ...c[i]!, grupos: e.faltan }; await guardarCola(c); }
