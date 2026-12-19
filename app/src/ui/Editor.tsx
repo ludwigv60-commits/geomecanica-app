@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ABREVS, ITEMS_VERIF, migrar, type Familia, type Listas, type Reporte, type Verif } from '../model';
 import { rqdDesdeJv } from '../core/rqd';
 import { completar, jvDeFamilias, pk } from '../ia/autollenado';
+import { ponerTinta, tinta, type Tinta } from '../export/tinta';
 import { OPCIONES_SOST, marcasAuto, textoZonasPerno } from '../export/datos';
 import { AJUSTES_ORIENTACION, DATO_MEDIDO, NOMBRE_ZONA, PARAMETROS, TIPOS, ZONAS, puntajeDeDato, puntajeMax, type ParamId, type Parametro, type Zona } from '../core/rmr';
 import { JA, JN, JR, JW, SRF, claseQ, type OpcionQ } from '../core/q';
@@ -747,6 +748,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
   const [listo, setListo] = useState<{ datos: Uint8Array; nombre: string; mime: string; tipo: string } | null>(null);
   // si el mapeo cambia (volvió a otra ventana y cambió algo), el archivo ya generado queda viejo: se descarta
   useEffect(() => { setListo(null); setMsg(null); }, [r]);
+  const [color, setColor] = useState<Tinta>(tinta());
   const bajar = async (tipo: 'xlsx' | 'pdf', modelo = false) => {
     setMsg('Generando…'); setListo(null);
     try {
@@ -794,7 +796,15 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsg(`No se pudo generar: ${m}`);
     }
   };
-  return (
+  return (<>
+    <section className="tarjeta">
+      <h3>Color de la letra <small className="tenue">con qué color se llenan los reportes</small></h3>
+      <div className="segmentos">
+        <button type="button" aria-pressed={color === 'azul'} className={color === 'azul' ? 'sel' : ''} onClick={() => { ponerTinta('azul'); setColor('azul'); }}>Azul (lapicero)</button>
+        <button type="button" aria-pressed={color === 'negro'} className={color === 'negro' ? 'sel' : ''} onClick={() => { ponerTinta('negro'); setColor('negro'); }}>Negro</button>
+      </div>
+      <p className="tenue">Use Negro si la impresora no tiene tinta azul. Queda guardado para los siguientes reportes.</p>
+    </section>
     <section className="tarjeta">
       <h3>1 · Formato AESA <small className="tenue">el reporte de siempre, sin combinar</small></h3>
       <div className="rejilla2">
@@ -814,7 +824,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       {onEnviar && <button className="btn" onClick={() => onEnviar(r)}>☁️ Enviar este mapeo {listas.puenteUrl ? "al Centro de Control" : "al panel"}</button>}
       <p className="tenue">Funciona sin señal. En el celular se abre el menú para guardar o enviar por WhatsApp o correo.</p>
     </section>
-  );
+  </>);
 }
 
 const ICONOS: Record<string, string> = { cab: '📋', rmr: '🪨', q: '🔢', est: '🧭', cond: '📝', sos: '🔩', fir: '✍️', ia: '💡', res: '📄' };

@@ -1,6 +1,7 @@
 // REPORTE MODELO en UNA hoja A4, con el diseño del formato oficial PRT-JS-CLD-16 (logos AESA y Marcobre,
 // bandas azules, celdas grises) y los datos de la ficha VG: cobertura, Q' y GSI, códigos S-L-T-R-F-A-W y foto
 // real del frente. La misma hoja se exporta a Excel y se dibuja en el PDF (libroPdf), así salen idénticos.
+import { tintaHex } from './tinta';
 import type { Listas, Reporte } from '../model';
 import { ITEMS_VERIF } from '../model';
 import { datosModelo, LEYENDA, clasesLeyenda } from './modelo';
@@ -10,7 +11,7 @@ import { rotuloSeccion } from '../core/sostenimiento';
 import { Libro, medidas, type Estilo, type ImagenLibro } from './xlsxSimple';
 
 export const NC = 24;
-const AZUL = '#1F5FA8', GRIS = '#D9D9D9', GRIS2 = '#EDEDED', TINTA = '#1F3A93', AMARILLO = '#FFF2CC';
+const AZUL = '#1F5FA8', GRIS = '#D9D9D9', GRIS2 = '#EDEDED', AMARILLO = '#FFF2CC';
 const ST_ROTULO: Record<string, string> = { 'I/II': 'ST - I / II', 'III-A': 'ST - III A', 'III-B': 'ST - III B', 'IV': 'ST - IV', 'V': 'ST - V' };
 const ST_COLOR: Record<string, [string, string]> = { 'I/II': ['#2E75B6', '#FFFFFF'], 'III-A': ['#FFFF00', '#000000'], 'III-B': ['#ED7D31', '#000000'], 'IV': ['#C00000', '#FFFFFF'], 'V': ['#CC0099', '#FFFFFF'] };
 const RANGO: Record<string, string> = { 'I/II': '66-100', 'III-A': '57-65', 'III-B': '45-56', 'IV': '36-44', 'V': '0-35' };
@@ -34,7 +35,7 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   const L = new Libro('REPORTE MODELO', Array(NC).fill(4)); L.unaHoja = true;
   const put = (f: number, c0: number, c1: number, v: string | number | null | undefined, e: Estilo = {}, f1 = f) => L.poner(f, c0, v, { tam: 6.5, ...e }, f1 > f || c1 > c0 ? [f1, c1] : undefined);
   const et = (f: number, c0: number, c1: number, v: string, e: Estilo = {}, f1 = f) => put(f, c0, c1, v, { b: true, fondo: GRIS, tam: 6, ...e }, f1);
-  const val = (f: number, c0: number, c1: number, v: string | number | null | undefined, e: Estilo = {}, f1 = f) => put(f, c0, c1, v === '' || v == null ? '' : v, { color: TINTA, tam: 7, ...e }, f1);
+  const val = (f: number, c0: number, c1: number, v: string | number | null | undefined, e: Estilo = {}, f1 = f) => put(f, c0, c1, v === '' || v == null ? '' : v, { color: tintaHex(), tam: 7, ...e }, f1);
   const banda = (f: number, c0: number, c1: number, v: string) => put(f, c0, c1, v, { b: true, fondo: AZUL, color: '#FFFFFF', tam: 7.5 });
   const alto = (f0: number, f1: number, h: number) => { for (let i = f0; i <= f1; i++) L.alto(i, h); };
 
@@ -69,7 +70,7 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   d.zonas[0]!.params.forEach((p, i) => {
     const f = 11 + i;
     put(f, 0, 4, p.nombre.replace(' a la compresión uniaxial (MPa)', ' compresión uniaxial').replace(' de discontinuidades (m)', ''), { b: true, tam: 5.8, izq: true, fondo: GRIS2 });
-    d.zonas.forEach((z, k) => { put(f, 5 + 3 * k, 6 + 3 * k, z.params[i]!.clase, { tam: 5.2, izq: true, color: TINTA }); val(f, 7 + 3 * k, 7 + 3 * k, num(z.params[i]!.puntaje), { b: true }); });
+    d.zonas.forEach((z, k) => { put(f, 5 + 3 * k, 6 + 3 * k, z.params[i]!.clase, { tam: 5.2, izq: true, color: tintaHex() }); val(f, 7 + 3 * k, 7 + 3 * k, num(z.params[i]!.puntaje), { b: true }); });
   });
   const q: [string, (z: (typeof d.zonas)[number]) => string | number, boolean?][] = [
     ['RQD (%)', z => num(z.rqd)], ['Jn · discontinuidades', z => num(z.jn)], ['Jr · rugosidad', z => num(z.jr)], ['Ja · alteración', z => num(z.ja)], ['Jw · agua', z => num(z.jw)], ['SRF · esfuerzos', z => num(z.srf)],
@@ -138,13 +139,13 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   alto(g0, g0, 12); banda(g0, 0, 11, 'CONDICIÓN GEOMECÁNICA'); banda(g0, 12, 23, 'TIPO DE SOSTENIMIENTO');
   alto(g0 + 1, g0 + 8, 10.5);
   const cond = [d.formacion ? `Formación geológica / alteración: ${d.formacion}.` : '', /^macizo rocoso/i.test(d.macizo) ? d.macizo : `Macizo rocoso: ${d.macizo}`, `Discontinuidades: ${d.discontinuidades.replace(/\n/g, ' ')}`].filter(Boolean).join('\n');
-  put(g0 + 1, 0, 11, cond, { tam: 5.6, izq: true, arriba: true, ajustar: true, color: TINTA }, g0 + 6);
+  put(g0 + 1, 0, 11, cond, { tam: 5.6, izq: true, arriba: true, ajustar: true, color: tintaHex() }, g0 + 6);
   et(g0 + 7, 0, 1, 'Verif. sost. anterior', { tam: 4.6, ajustar: true }, g0 + 8);
   ITEMS_VERIF.slice(0, 5).forEach((it, i) => { et(g0 + 7, 2 + 2 * i, 3 + 2 * i, it, { tam: 4.6 }); val(g0 + 8, 2 + 2 * i, 3 + 2 * i, d.verificacion[it] || '', { tam: 5.6, b: true }); });
   const tS = d.tipoFinal, cS = tS ? ST_COLOR[tS] : null;
   et(g0 + 1, 12, 15, 'Colocar sostenimiento para roca', { tam: 5.6 });
   put(g0 + 1, 16, 23, tS ? `TIPO ${ST_ROTULO[tS]}  (RMR ${RANGO[tS]})` : 'Sin RMR de diseño', { b: true, tam: 8, ...(cS ? { fondo: cS[0], color: cS[1] } : {}) });
-  put(g0 + 2, 12, 23, d.sostenimiento.length ? d.sostenimiento.join(' + ').replace(/\.\s*\+/g, ' +') : 'Sin indicación de sostenimiento', { tam: 6.6, b: true, izq: true, arriba: true, ajustar: true, color: TINTA }, g0 + 4);
+  put(g0 + 2, 12, 23, d.sostenimiento.length ? d.sostenimiento.join(' + ').replace(/\.\s*\+/g, ' +') : 'Sin indicación de sostenimiento', { tam: 6.6, b: true, izq: true, arriba: true, ajustar: true, color: tintaHex() }, g0 + 4);
   const cas = deducirCasillas(d.sostenimiento), txt = d.sostenimiento.join(' ').replace(/,/g, '.');
   const me = txt.match(/(\d+(?:\.\d+)?)\s*m?\s*[x×]\s*(\d+(?:\.\d+)?)/i);
   const chips: [string, string][] = [['Perno', cas.perno ? cas.perno.replace('HELICOIDAL', 'Helicoidal').replace('SPLIT SET', 'Split Set').replace('CABLE BOLTING', 'Cable') : '—'], ['Longitud', cas.pies ? `${cas.pies}'` : '—'], ['Espaciam.', me ? `${me[1]} × ${me[2]} m` : '—'], ['Shotcrete', cas.shotcreteCm ? `${cas.shotcreteCm} cm` : '—'], ['Sacrificio', cas.sacrificio ? `${cas.sacrificio}"` : '—'], ['Malla', cas.malla ? 'Sí' : '—']];
@@ -156,17 +157,17 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   alto(g0 + 9, g0 + 9, 12); banda(g0 + 9, 0, 11, 'OBSERVACIONES'); banda(g0 + 9, 12, 23, 'INDICACIONES ADICIONALES');
   alto(g0 + 10, g0 + 12, 10.5);
   const obs = [cond && rs && rs.antes.ALTO ? `Formación de cuñas en ${[...new Set(a!.bloques.filter(b => b.riesgo0 === 'ALTO').map(b => b.zona))].map(z => z === 'CORONA' ? 'la corona' : z === 'HI' ? 'el hastial izquierdo' : 'el hastial derecho').join(', ')}: desatar y sostener de inmediato.` : '', d.observaciones || ''].filter(Boolean).join('\n');
-  put(g0 + 10, 0, 11, obs, { tam: 5.8, izq: true, arriba: true, ajustar: true, color: TINTA }, g0 + 12);
+  put(g0 + 10, 0, 11, obs, { tam: 5.8, izq: true, arriba: true, ajustar: true, color: tintaHex() }, g0 + 12);
   const adic = d.adicionales.filter(x => x && (x.indicacion || x.nombre)).map(x => `${fechaPe(x.fecha)} ${x.hora ?? ''} · ${x.nombre ?? ''}: ${x.indicacion ?? ''}`).join('\n');
-  put(g0 + 10, 12, 23, adic, { tam: 5.8, izq: true, arriba: true, ajustar: true, color: TINTA }, g0 + 12);
+  put(g0 + 10, 12, 23, adic, { tam: 5.8, izq: true, arriba: true, ajustar: true, color: tintaHex() }, g0 + 12);
 
   // ---- firmas ----
   alto(g0 + 13, g0 + 13, 20); alto(g0 + 14, g0 + 16, 10);
   d.firmas.slice(0, 4).forEach((x, i) => {
     const c0 = i * 6, c1 = c0 + 5;
     put(g0 + 13, c0, c1, 'Firma:', { tam: 5.6, izq: true, arriba: true });
-    put(g0 + 14, c0, c1, `Nombre: ${x.nombre}`, { tam: 5.8, izq: true, color: TINTA });
-    put(g0 + 15, c0, c1, `Fecha: ${fechaPe(x.fecha)}`, { tam: 5.8, izq: true, color: TINTA });
+    put(g0 + 14, c0, c1, `Nombre: ${x.nombre}`, { tam: 5.8, izq: true, color: tintaHex() });
+    put(g0 + 15, c0, c1, `Fecha: ${fechaPe(x.fecha)}`, { tam: 5.8, izq: true, color: tintaHex() });
     put(g0 + 16, c0, c1, x.rol, { b: true, tam: 5.8, fondo: GRIS2 });
   });
   return L;

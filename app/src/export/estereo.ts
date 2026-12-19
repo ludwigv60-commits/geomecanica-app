@@ -6,6 +6,7 @@ import type { Listas, Reporte } from '../model';
 import { ajusteDiscontinuidad, anguloRumboEje } from '../core/orientacion';
 import { dd3, familiasMedidas, type Fam, type P, type Prim, type Vista } from './croquis';
 import { colorFam } from './cunas2d';
+import { tintaHex } from './tinta';
 
 const rad = (g: number) => (g * Math.PI) / 180, gra = (r: number) => (r * 180) / Math.PI;
 const NAVY = '#0D2A6B', TENUE = '#5B6470';
@@ -33,8 +34,8 @@ export function vistaEstereo(r: Reporte, aspecto = 135 / 214, ptAncho = 135, _li
   const T = (s: string, x: number, y: number, tam: number, o: { b?: boolean; c?: string; a?: 'izq' | 'der' | 'centro' } = {}) => prims.push({ t: 'texto', p: [x, y], s, tam, negrita: o.b, color: o.c ?? '#111111', ancla: o.a ?? 'izq' });
   const circ = (c: P, rr: number, n = 90): P[] => Array.from({ length: n }, (_, i) => [c[0] + rr * Math.cos((2 * Math.PI * i) / n), c[1] + rr * Math.sin((2 * Math.PI * i) / n)] as P);
   prims.push({ t: 'poly', pts: [[0, 0], [W, 0], [W, H], [0, H]], cerrado: true, relleno: '#FFFFFF' });
-  T('RED ESTEREOGRÁFICA', m, H - 9.5, 6.4, { b: true, c: NAVY });
-  T('hemisferio inferior · igual área', m, H - 16, 4.3, { c: TENUE });
+  T('RED ESTEREOGRÁFICA', m, H - 9.5, 6.4, { b: true, c: tintaHex() });
+  T('hemisferio inferior · igual área', m, H - 16, 4.3, { c: tintaHex() });
 
   // ---- la red ----
   // en vertical, el radio deja sitio abajo para la leyenda (2 columnas) y las dos filas de datos, sea cual sea el alto
@@ -66,34 +67,33 @@ export function vistaEstereo(r: Reporte, aspecto = 135 / 214, ptAncho = 135, _li
   // cada estructura respecto al eje de la labor (Bieniawski 1989), el eje de cuña más inclinado y la que gobierna
   const lx0 = apais ? c[0] + R + 14 : m, lw = apais ? W - lx0 - m : W - 2 * m, paso = 8;
   let ly = apais ? H - 30 : c[1] - R - 15;
-  const COL_CAL: Record<number, string> = { 0: '#1B5E20', [-2]: '#1B5E20', [-5]: '#B26B00', [-10]: '#B3261E', [-12]: '#B3261E' };
+  const INK = tintaHex();
   const az = r.azimut;
   // palabras simples, para que lo entienda quien trabaja en la labor
   const PALABRA: Record<number, string> = { 0: 'BUENO', [-2]: 'BUENO', [-5]: 'REGULAR', [-10]: 'MALO', [-12]: 'MALO' };
-  T(az != null ? '¿CÓMO CORTA CADA FAMILIA A LA LABOR?' : 'FAMILIAS', lx0, ly, 4.2, { b: true, c: NAVY }); ly -= paso;
+  T(az != null ? '¿CÓMO CORTA CADA FAMILIA A LA LABOR?' : 'FAMILIAS', lx0, ly, 4.2, { b: true, c: INK }); ly -= paso;
   const malas: string[] = []; let peorAj = 0;
   for (const f of fams) {
     const col = colorFam(fams, f), nom = `${f.abrev}${f.n}`;
     prims.push({ t: 'poly', pts: [[lx0, ly + 1.8], [lx0 + 7, ly + 1.8]], borde: col, ancho: 1.6 });
-    T(nom, lx0 + 9, ly, 5, { b: true, c: f.abrev === 'SD' ? '#111111' : col });
+    T(nom, lx0 + 9, ly, 5, { b: true, c: INK });
     if (az != null) {
       const aj = ajusteDiscontinuidad(f, az), ang = anguloRumboEje(f.dipdir, az);
-      T(f.dip < 20 ? 'casi echada' : ang <= 30 ? 'va a lo largo de la labor' : ang >= 60 ? 'cruza la labor' : 'va en diagonal', lx0 + 24, ly, 4.4, { c: '#111111' });
-      const cc = COL_CAL[aj.ajuste] ?? TENUE;
-      prims.push({ t: 'poly', pts: circ([lx0 + lw - 30, ly + 1.7], 1.7, 14), cerrado: true, relleno: cc });
-      T(PALABRA[aj.ajuste] ?? '', lx0 + lw - 26.5, ly, 4.4, { b: true, c: cc });
+      T(f.dip < 20 ? 'casi echada' : ang <= 30 ? 'va a lo largo de la labor' : ang >= 60 ? 'cruza la labor' : 'va en diagonal', lx0 + 24, ly, 4.4, { c: INK });
+      T(PALABRA[aj.ajuste] ?? '', lx0 + lw, ly, 4.4, { b: true, c: INK, a: 'der' });
       if (aj.ajuste <= -10) malas.push(nom);
       peorAj = Math.min(peorAj, aj.ajuste);
-    } else T(`${Math.round(f.dip)}°/${dd3(f.dipdir)}°`, lx0 + 24, ly, 4.4, { c: TENUE });
+    } else T(`${Math.round(f.dip)}°/${dd3(f.dipdir)}°`, lx0 + 24, ly, 4.4, { c: INK });
     ly -= paso;
   }
   prims.push({ t: 'poly', pts: circ([lx0 + 3.5, ly + 1.8], 1.5, 12), cerrado: true, relleno: '#111111' });
-  T('punto negro: cruce de dos familias (posible cuña)', lx0 + 9, ly, 4, { c: TENUE });
+  T('punto negro: cruce de dos familias (posible cuña)', lx0 + 9, ly, 4, { c: INK });
   ly -= paso + 1;
   {
     const hC = 20, yT = ly + 5;
-    const fondo = az == null ? '#F4F6F9' : malas.length ? COL_CAL[-12]! : peorAj <= -5 ? COL_CAL[-5]! : COL_CAL[0]!, tinta = az == null ? NAVY : '#FFFFFF';
-    prims.push({ t: 'poly', pts: [[lx0, yT - hC], [lx0 + lw, yT - hC], [lx0 + lw, yT], [lx0, yT]], cerrado: true, relleno: fondo, borde: fondo, ancho: 0.5 });
+    // un solo color de tinta: recuadro blanco con borde, sin fondos de color (ahorra tinta y no depende de ella)
+    prims.push({ t: 'poly', pts: [[lx0, yT - hC], [lx0 + lw, yT - hC], [lx0 + lw, yT], [lx0, yT]], cerrado: true, relleno: '#FFFFFF', borde: INK, ancho: 0.9 });
+    const tinta = INK;
     const v = az == null ? 'Falta el azimut de la labor' : malas.length ? `CUIDADO CON ${malas.join(', ')}` : peorAj <= -5 ? 'ORIENTACIÓN REGULAR' : 'ORIENTACIÓN BUENA';
     const sub = az == null ? '' : malas.length ? 'Desatar bien y sostener según la indicación' : peorAj <= -5 ? 'Revisar corona y hastiales al desatar' : 'Ninguna familia desfavorable para el avance';
     let tam = 7.4; while (tam > 4.6 && v.length * tam * 0.56 > lw - 6) tam -= 0.3;
