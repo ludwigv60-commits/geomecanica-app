@@ -1,10 +1,14 @@
-// Envío automático a la carpeta de OneDrive/SharePoint del trabajo (08 Geomecánica/MAPEOS LUDWIG), con un toque:
-// la app manda los archivos al puente de la cuenta Google (el mismo del Centro); el puente los guarda en su Drive y el
-// programa "LK Recibir" de la laptop (carpeta laptop/ del repo) los baja a la carpeta de OneDrive. Sin correos. El celular no pide
-// permisos ni abre menús. Los archivos van tal cual (sin volver a comprimir las fotos).
+// Envío automático a la carpeta SharePoint del trabajo (08 Geomecánica/MAPEOS LUDWIG), con un toque:
+// la app manda los archivos a un flujo de Power Automate de la cuenta de la empresa ("Cuando se recibe una solicitud de
+// webhook de Teams", conector estándar, acceso Cualquiera) que los crea en la carpeta con SharePoint "Crear archivo".
+// No depende de la laptop ni de la cuenta de quien envía. La URL del flujo es privada: viene de fábrica en el APK
+// (datos-apk/flujo.txt, nunca en el repositorio) o se pega en ⚙️. Sigue aceptando el puente antiguo de Google.
+// Los archivos van tal cual (sin volver a comprimir las fotos).
 export const CARPETA_DEFECTO = 'MAPEOS LUDWIG';
-/** Máximo por correo (archivos sin codificar): Gmail acepta 25 MB de adjuntos y la codificación agrega ~33 %. */
-export const LOTE = 14 * 1048576;
+/** Máximo por envío (archivos sin codificar; base64 agrega ~33 %). Probado: 12 MB llegan bien al flujo. */
+export const LOTE = 12 * 1048576;
+/** ¿Es la URL de un flujo de Power Automate (y no el puente de Google)? */
+export const esFlujo = (url: string) => /^https:\/\/[^/]+\.(powerplatform\.com|logic\.azure\.com)(:\d+)?\//i.test(url.trim());
 export interface ArchivoEnvio { datos: Uint8Array; nombre: string; tipo: string }
 
 function base64(d: Uint8Array): string {
@@ -46,6 +50,16 @@ async function enviarParte(url: string, carpeta: string, titulo: string, g: Arch
   {
     avance?.(`Enviando ${n > 1 ? `parte ${i + 1} de ${n} ` : ''}(${(g.reduce((s, a) => s + a.datos.length, 0) / 1048576).toFixed(1)} MB)…`);
     const cuerpo = JSON.stringify({ formato: 'carpeta-lk/1', carpeta: carpeta || CARPETA_DEFECTO, titulo, parte: i + 1, partes: n, archivos: g.map(a => ({ nombre: a.nombre, tipo: a.tipo, b64: base64(a.datos) })) });
+    if (esFlujo(url)) {
+      // Power Automate responde 202 (aceptado) y crea los archivos en SharePoint por su cuenta, con sus propios reintentos.
+      let r: Response;
+      try { r = await fetch(url.trim(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: cuerpo }); }
+      catch (e) { throw new Error(`sin conexión con Microsoft (${(e as Error).message}). Revise el wifi o la señal.`); }
+      if (r.ok) return;
+      const t = await r.text().catch(() => '');
+      if (/NotEnabled|Disabled/i.test(t)) throw new Error('el flujo de Power Automate está apagado: actívelo en make.powerautomate.com (Mis flujos).');
+      throw new Error(`Power Automate respondió ${r.status}: ${t.slice(0, 160)}`);
+    }
     let t = '', ok = false;
     try { const r = await fetch(url.trim(), { method: 'POST', body: cuerpo, redirect: 'follow' }); t = await r.text(); ok = r.ok; }
     catch (e) { throw new Error(`sin conexión con Google (${(e as Error).message}). Revise el wifi o la señal.`); }
@@ -88,4 +102,14 @@ export async function vaciarCola(url: string): Promise<number> {
   } catch { /* sin señal o puente sin actualizar: se reintenta más tarde */ }
   finally { vaciando = false; }
   return hechos;
+}
+
+/** APK: URL del flujo de Power Automate puesta de fábrica (datos-apk/flujo.txt, nunca va al repositorio). */
+export async function flujoDeFabrica(): Promise<string | null> {
+  try {
+    const r = await fetch('./datos-apk/flujo.txt', { cache: 'no-store' });
+    if (!r.ok) return null;
+    const u = (await r.text()).trim();
+    return u && esFlujo(u) ? u : null;
+  } catch { return null; }
 }

@@ -65,6 +65,8 @@ export function App() {
       l = await aplicarEnlace(l);
       // APK: si el celular aún no tiene el puente al Centro, se pone solo el que viene de fábrica.
       if (!l.puenteUrl) { const u = await import('../export/autoenvio').then(m => m.puenteDeFabrica()).catch(() => null); if (u) { l = { ...l, puenteUrl: u }; await guardarListas(l).catch(() => {}); } }
+      // APK: flujo de Power Automate de fábrica para enviar a la carpeta SharePoint (sin laptop ni Gmail).
+      if (!l.flujoUrl) { const u = await import('../export/onedrive').then(m => m.flujoDeFabrica()).catch(() => null); if (u) { l = { ...l, flujoUrl: u }; await guardarListas(l).catch(() => {}); } }
       setListas(l);
     });
     const alCambiarEnlace = () => { leerListas().then(aplicarEnlace).then(setListas); };
@@ -99,14 +101,14 @@ export function App() {
 
   // Envíos a la carpeta de OneDrive que quedaron guardados sin señal: salen solos al volver la conexión.
   useEffect(() => {
-    if (!listas.puenteUrl) return;
-    const url = listas.puenteUrl;
+    const url = listas.flujoUrl || listas.puenteUrl;
+    if (!url) return;
     const vaciar = () => { import('../export/onedrive').then(m => m.vaciarCola(url)).then(n => { if (n > 0) setAuto(`📤 ${n} reporte(s) guardados sin señal ya se enviaron a la carpeta.`); }).catch(() => {}); };
     vaciar();
     window.addEventListener('online', vaciar);
     const t = setInterval(vaciar, 60000);
     return () => { window.removeEventListener('online', vaciar); clearInterval(t); };
-  }, [listas.puenteUrl]);
+  }, [listas.flujoUrl, listas.puenteUrl]);
 
   if (vista.v === 'editor') return (
     <Editor inicial={vista.r} listas={listas} historial={[...reportes, ...bd]}

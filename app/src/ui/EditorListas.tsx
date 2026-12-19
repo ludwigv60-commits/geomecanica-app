@@ -77,6 +77,8 @@ export function EditorListas({ listas, historialBD = 0, onHistorial, onGuardar, 
         <section className="tarjeta">
           <h3>Carpeta del trabajo (OneDrive)</h3>
           <p className="ayuda">Nombre de la carpeta dentro de <b>08 Geomecánica</b> donde llegan los reportes con 📤 Enviar. Si le cambian el nombre a la carpeta, escríbalo igual aquí.</p>
+          <label className="campo"><span>Dirección del envío (Power Automate)</span><input value={l.flujoUrl ?? ''} placeholder="https://…powerplatform.com/…" onChange={e => setL({ ...l, flujoUrl: e.target.value.trim() || undefined })} /></label>
+          {l.flujoUrl && !/^https:\/\/[^/]+\.(powerplatform\.com|logic\.azure\.com)/i.test(l.flujoUrl) && <p className="alerta">Esa dirección no parece de Power Automate.</p>}
           <label className="campo"><span>Carpeta</span><input value={l.carpetaOneDrive ?? ''} placeholder="MAPEOS LUDWIG" onChange={e => setL({ ...l, carpetaOneDrive: e.target.value.replace(/[\\/:*?"<>|#%]/g, '') || undefined })} /></label>
         </section>
         <section className="tarjeta">

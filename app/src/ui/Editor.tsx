@@ -805,6 +805,8 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     return { archivos, raiz, resumen, titulo: `${r.labor || 'labor'} ${r.desde ?? ''}-${r.hasta ?? ''} ${r.fecha || ''}`.replace(/\s+/g, ' ').trim() };
   };
   type Paquete = Awaited<ReturnType<typeof prepararPaquete>>;
+  /** Envío automático: flujo de Power Automate de la empresa (o el puente antiguo). */
+  const urlCarpeta = listas.flujoUrl || listas.puenteUrl;
   /** Envío automático por el puente. `grupos` = solo lo que faltó en un intento anterior. */
   const porPuente = async (p: Paquete, grupos?: ArchivoEnvio[][]) => {
     const od = await import('../export/onedrive'), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO;
@@ -814,7 +816,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar(grupos ?? od.lotes(p.archivos), 'sin conexión'); return; }
     try {
-      const n = await od.enviarACarpeta(listas.puenteUrl!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
+      const n = await od.enviarACarpeta(urlCarpeta!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
       setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos.`);
     } catch (e) {
       if (e instanceof od.PuenteAntiguo) {
@@ -831,7 +833,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     setListo(null); setListoVarios(null);
     try {
       const p = await prepararPaquete();
-      if (listas.puenteUrl) { await porPuente(p); return; }
+      if (urlCarpeta) { await porPuente(p); return; }
       const res = await entregarVarios(p.archivos, p.raiz);
       if (res === 'tocar') { setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen }); setMsgE(`Listo: ${p.resumen}. Toque el botón para enviarlos.`); return; }
       setMsgE(`${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${p.resumen}.${res === 'compartido' ? ' En el menú elija OneDrive y la carpeta MAPEOS.' : ''}`);
@@ -883,7 +885,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     </section>
     <section className="tarjeta enviar-carpeta">
       <h3>📤 Enviar a la carpeta MAPEOS <small className="tenue">OneDrive · 08 Geomecánica</small></h3>
-      <p className="tenue">{listas.puenteUrl
+      <p className="tenue">{urlCarpeta
         ? <>Con un toque manda el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
         : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
       <button className="btn primario grande" onClick={enviarCarpeta}>📤 Enviar reporte, base de datos y fotos</button>
