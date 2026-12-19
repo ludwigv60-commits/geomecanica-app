@@ -51,7 +51,18 @@ export function App() {
     // Lo que va después de # nunca sale del celular, así la clave no queda en el código público.
     // Se revisa al abrir y también si la app ya estaba abierta (Safari solo cambia el # sin recargar).
     const aplicarEnlace = async (l: Listas): Promise<Listas> => {
-      const h = new URLSearchParams(location.hash.slice(1)).get('puente');
+      const q = new URLSearchParams(location.hash.slice(1));
+      // …/formulario/#flujo=URL deja vinculado el envío a la carpeta MAPEOS (flujo de Power Automate, privado).
+      const f = q.get('flujo');
+      if (f) {
+        history.replaceState(null, '', location.pathname + location.search);
+        const { esFlujo } = await import('../export/onedrive');
+        if (!esFlujo(f)) { setAviso('⚠️ El enlace para enviar a la carpeta llegó incompleto. Cópielo completo.'); return l; }
+        l = { ...l, flujoUrl: f.trim() }; await guardarListas(l).catch(() => {});
+        setAviso('📤 Listo: este celular ya envía los reportes a la carpeta MAPEOS con un toque.');
+        return l;
+      }
+      const h = q.get('puente');
       if (!h) return l;
       history.replaceState(null, '', location.pathname + location.search);
       const { problemaUrl } = await import('../export/autoenvio');
@@ -66,7 +77,7 @@ export function App() {
       // APK: si el celular aún no tiene el puente al Centro, se pone solo el que viene de fábrica.
       if (!l.puenteUrl) { const u = await import('../export/autoenvio').then(m => m.puenteDeFabrica()).catch(() => null); if (u) { l = { ...l, puenteUrl: u }; await guardarListas(l).catch(() => {}); } }
       // APK: flujo de Power Automate de fábrica para enviar a la carpeta SharePoint (sin laptop ni Gmail).
-      if (!l.flujoUrl) { const u = await import('../export/onedrive').then(m => m.flujoDeFabrica()).catch(() => null); if (u) { l = { ...l, flujoUrl: u }; await guardarListas(l).catch(() => {}); } }
+      if (!l.flujoUrl) { const u = await import('../export/onedrive').then(async m => (await m.flujoDeFabrica()) ?? m.FLUJO_DEFECTO).catch(() => null); if (u) { l = { ...l, flujoUrl: u }; await guardarListas(l).catch(() => {}); } }
       setListas(l);
     });
     const alCambiarEnlace = () => { leerListas().then(aplicarEnlace).then(setListas); };
