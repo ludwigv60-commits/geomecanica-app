@@ -21,6 +21,8 @@ h2 { font-size:16px; margin:8px 0 0; }
 input, select, textarea, output { font:inherit; color:var(--txt); background:var(--carta); border:1px solid var(--borde); border-radius:8px; padding:10px; min-height:44px; width:100%; }
 .resultado { font-weight:700; font-size:20px; display:flex; align-items:center; }
 .rejilla2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.fila-envio { display:flex; gap:6px; flex-wrap:wrap; }
+.fila-envio .btn { flex:1 1 0; min-width:0; padding:8px 6px; font-size:.85rem; white-space:nowrap; }
 .fila { display:flex; gap:8px; align-items:center; margin:6px 0; }
 .fila input, .fila select { flex:1; min-width:0; }
 .fila .corto { flex:0 0 72px; }
