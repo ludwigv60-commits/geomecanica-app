@@ -38,7 +38,7 @@ export function vistaEstereo(r: Reporte, aspecto = 135 / 214, ptAncho = 135, _li
 
   // ---- la red ----
   // en vertical, el radio deja sitio abajo para la leyenda (2 columnas) y las dos filas de datos, sea cual sea el alto
-  const abajo = 15 + (fams.length + 3) * 8 + 20 + 3;
+  const abajo = 15 + (fams.length + 2) * 8 + 20 + 4;
   const R = apais ? Math.min((H - 34) / 2, W * 0.19) : Math.max(14, Math.min(W * 0.36, (H - 27 - abajo) / 2));
   const c: P = apais ? [m + 6 + R, H - 24 - R] : [W / 2, H - 27 - R];
   const pr = (tr: number, pl: number): P => { const rr = R * Math.SQRT2 * Math.sin(rad(90 - pl) / 2); return [c[0] + rr * Math.sin(rad(tr)), c[1] + rr * Math.cos(rad(tr))]; };
@@ -68,42 +68,38 @@ export function vistaEstereo(r: Reporte, aspecto = 135 / 214, ptAncho = 135, _li
   let ly = apais ? H - 30 : c[1] - R - 15;
   const COL_CAL: Record<number, string> = { 0: '#1B5E20', [-2]: '#1B5E20', [-5]: '#B26B00', [-10]: '#B3261E', [-12]: '#B3261E' };
   const az = r.azimut;
-  T(az != null ? 'RESPECTO AL EJE DE LA LABOR' : 'ESTRUCTURAS', lx0, ly, 4.2, { b: true, c: NAVY }); ly -= paso;
-  let peor: { f: Fam; aj: ReturnType<typeof ajusteDiscontinuidad> } | null = null;
+  // palabras simples, para que lo entienda quien trabaja en la labor
+  const PALABRA: Record<number, string> = { 0: 'BUENO', [-2]: 'BUENO', [-5]: 'REGULAR', [-10]: 'MALO', [-12]: 'MALO' };
+  T(az != null ? '¿CÓMO CORTA CADA FAMILIA A LA LABOR?' : 'FAMILIAS', lx0, ly, 4.2, { b: true, c: NAVY }); ly -= paso;
+  const malas: string[] = []; let peorAj = 0;
   for (const f of fams) {
-    const col = colorFam(fams, f);
+    const col = colorFam(fams, f), nom = `${f.abrev}${f.n}`;
     prims.push({ t: 'poly', pts: [[lx0, ly + 1.8], [lx0 + 7, ly + 1.8]], borde: col, ancho: 1.6 });
-    T(`${f.abrev}${f.n}`, lx0 + 9, ly, 5, { b: true, c: f.abrev === 'SD' ? '#111111' : col });
+    T(nom, lx0 + 9, ly, 5, { b: true, c: f.abrev === 'SD' ? '#111111' : col });
     if (az != null) {
-      const aj = ajusteDiscontinuidad(f, az), ang = Math.round(anguloRumboEje(f.dipdir, az));
-      const aFavor = Math.cos(rad(f.dipdir - az)) > 0;
-      T(f.dip < 20 ? 'casi horizontal' : `rumbo a ${ang}° del eje${ang > 30 ? (aFavor ? ' · a favor' : ' · en contra') : ''}`, lx0 + 24, ly, 4.1, { c: TENUE });
-      T(aj.calificacion.toUpperCase(), lx0 + lw, ly, 4.1, { b: true, c: COL_CAL[aj.ajuste] ?? TENUE, a: 'der' });
-      if (!peor || aj.ajuste < peor.aj.ajuste) peor = { f, aj };
+      const aj = ajusteDiscontinuidad(f, az), ang = anguloRumboEje(f.dipdir, az);
+      T(f.dip < 20 ? 'casi echada' : ang <= 30 ? 'va a lo largo de la labor' : ang >= 60 ? 'cruza la labor' : 'va en diagonal', lx0 + 24, ly, 4.4, { c: '#111111' });
+      const cc = COL_CAL[aj.ajuste] ?? TENUE;
+      prims.push({ t: 'poly', pts: circ([lx0 + lw - 30, ly + 1.7], 1.7, 14), cerrado: true, relleno: cc });
+      T(PALABRA[aj.ajuste] ?? '', lx0 + lw - 26.5, ly, 4.4, { b: true, c: cc });
+      if (aj.ajuste <= -10) malas.push(nom);
+      peorAj = Math.min(peorAj, aj.ajuste);
     } else T(`${Math.round(f.dip)}°/${dd3(f.dipdir)}°`, lx0 + 24, ly, 4.4, { c: TENUE });
     ly -= paso;
   }
-  // eje de cuña más inclinado (la intersección que más buza: por ahí tiende a salir el bloque)
-  let eje: { n: string; tr: number; pl: number } | null = null;
-  for (let i = 0; i < fams.length; i++) for (let j = i + 1; j < fams.length; j++) {
-    const x = interseccion(fams[i]!, fams[j]!); if (!x) continue;
-    if (!eje || x[1] > eje.pl) eje = { n: `${fams[i]!.abrev}${fams[i]!.n}+${fams[j]!.abrev}${fams[j]!.n}`, tr: x[0], pl: x[1] };
-  }
   prims.push({ t: 'poly', pts: circ([lx0 + 3.5, ly + 1.8], 1.5, 12), cerrado: true, relleno: '#111111' });
-  T(eje ? `eje de cuña más inclinado: ${eje.n} · ${Math.round(eje.pl)}° hacia ${dd3(eje.tr)}°` : 'eje de cuña: hace falta más de una estructura', lx0 + 9, ly, 4.1, { c: '#111111' });
-  ly -= paso - 1;
-  { const q = 1.4; prims.push({ t: 'poly', pts: [[lx0 + 3.5 - q, ly + 1.8 - q], [lx0 + 3.5 + q, ly + 1.8 - q], [lx0 + 3.5 + q, ly + 1.8 + q], [lx0 + 3.5 - q, ly + 1.8 + q]], cerrado: true, relleno: '#555555' }); T('polo del plano', lx0 + 9, ly, 4.1, { c: TENUE }); }
-  { const x = lx0 + lw / 2; prims.push({ t: 'poly', pts: [[x, ly + 1.8], [x + 8, ly + 1.8]], borde: '#555555', ancho: 0.7, trazos: [2.2, 1.4] }); T(az != null ? `eje labor ${dd3(az)}°` : 'eje labor (falta azimut)', x + 10.5, ly, 4.1, { c: TENUE }); }
+  T('punto negro: cruce de dos familias (posible cuña)', lx0 + 9, ly, 4, { c: TENUE });
   ly -= paso + 1;
-  // recuadro: la estructura que gobierna la orientación
   {
-    const hC = 20, yT = ly + 5, fondo = peor ? COL_CAL[peor.aj.ajuste]! : '#F4F6F9', tinta = peor ? '#FFFFFF' : NAVY;
+    const hC = 20, yT = ly + 5;
+    const fondo = az == null ? '#F4F6F9' : malas.length ? COL_CAL[-12]! : peorAj <= -5 ? COL_CAL[-5]! : COL_CAL[0]!, tinta = az == null ? NAVY : '#FFFFFF';
     prims.push({ t: 'poly', pts: [[lx0, yT - hC], [lx0 + lw, yT - hC], [lx0 + lw, yT], [lx0, yT]], cerrado: true, relleno: fondo, borde: fondo, ancho: 0.5 });
-    T('ORIENTACIÓN QUE GOBIERNA', lx0 + 3, yT - 5.6, 3.9, { b: true, c: tinta });
-    const v = peor ? `${peor.f.abrev}${peor.f.n} · ${peor.aj.calificacion.toUpperCase()}` : 'Falta el azimut de la labor';
-    let tam = 7.2; while (tam > 4.6 && v.length * tam * 0.56 > lw - 6) tam -= 0.3;
-    T(v, lx0 + 3, yT - 13, tam, { b: true, c: tinta });
-    if (peor) T(`${Math.round(peor.f.dip)}°/${dd3(peor.f.dipdir)}° · Bieniawski 1989`, lx0 + 3, yT - 18, 3.7, { c: tinta });
+    const v = az == null ? 'Falta el azimut de la labor' : malas.length ? `CUIDADO CON ${malas.join(', ')}` : peorAj <= -5 ? 'ORIENTACIÓN REGULAR' : 'ORIENTACIÓN BUENA';
+    const sub = az == null ? '' : malas.length ? 'Desatar bien y sostener según la indicación' : peorAj <= -5 ? 'Revisar corona y hastiales al desatar' : 'Ninguna familia desfavorable para el avance';
+    let tam = 7.4; while (tam > 4.6 && v.length * tam * 0.56 > lw - 6) tam -= 0.3;
+    T(v, lx0 + 3, yT - 9, tam, { b: true, c: tinta });
+    let ts = 4.3; while (ts > 3.2 && sub.length * ts * 0.5 > lw - 6) ts -= 0.2;
+    if (sub) T(sub, lx0 + 3, yT - 16, ts, { c: tinta });
   }
   if (esc !== 1) for (const p of prims) {
     if (p.t === 'poly') { p.pts = p.pts.map(q => [q[0] * esc, q[1] * esc] as P); if (p.ancho) p.ancho *= esc; if (p.trazos) p.trazos = p.trazos.map(x => x * esc); }
