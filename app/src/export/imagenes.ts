@@ -1,5 +1,6 @@
 // Vistas planta y sección como imágenes PNG (para el Excel), dibujadas igual que en la app y el PDF.
-import type { FotoZona, Reporte } from '../model';
+import type { FotoZona, Listas, Reporte } from '../model';
+import { vistaEstereo } from './estereo';
 import { alargar, colorFamilia, rotulos, textoFamilia } from '../ia/anotacion';
 import { calcular } from '../calc';
 import { fraccionPlanta, vistaPlanta, vistaSeccion, type Vista } from './croquis';
@@ -63,7 +64,7 @@ async function plantaConPerspectivaPng(r: Reporte, rmr: Partial<Record<'HI' | 'C
   });
 }
 
-export async function vistasPng(r: Reporte, modelo = false, img3d?: Uint8Array): Promise<{ planta?: Uint8Array; seccion?: Uint8Array; fs?: Uint8Array; errores?: string[] }> {
+export async function vistasPng(r: Reporte, modelo = false, img3d?: Uint8Array, listas?: Partial<Listas>): Promise<{ planta?: Uint8Array; seccion?: Uint8Array; fs?: Uint8Array; errores?: string[] }> {
   const z = calcular(r).zonas, rmr = { HI: z.HI.total, CORONA: z.CORONA.total, HD: z.HD.total };
   const out: { planta?: Uint8Array; seccion?: Uint8Array; fs?: Uint8Array; errores?: string[] } = {};
   const err = (q: string, e: unknown) => { (out.errores ??= []).push(`${q}: ${e instanceof Error ? e.message : String(e)}`); };
@@ -76,8 +77,8 @@ export async function vistasPng(r: Reporte, modelo = false, img3d?: Uint8Array):
     if (pl && !out.planta) out.planta = await lienzoAPng(wP, hP, ctx => dibujarCanvas(ctx, pl, 0, 0, wP, hP));
   } catch (e) { err('planta', e); }
   try {
-    const a = vistaCunas(r, rmr, 'antes', (wS / 2) / hS, false, 280), d = vistaCunas(r, rmr, 'despues', (wS / 2) / hS, false, 280);
-    if (a && d) out.seccion = await lienzoAPng(wS, hS, ctx => {   // antes | después del sostenimiento
+    const a = vistaCunas(r, rmr, 'antes', (wS / 2) / hS, false, 280), d = vistaEstereo(r, (wS / 2) / hS, 280, listas);
+    if (a && d) out.seccion = await lienzoAPng(wS, hS, ctx => {   // antes del desatado | red estereográfica y datos clave
       dibujarCanvas(ctx, a, 0, 0, wS / 2, hS); dibujarCanvas(ctx, d, wS / 2, 0, wS / 2, hS);
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2 * k; ctx.beginPath(); ctx.moveTo(wS / 2, 0); ctx.lineTo(wS / 2, hS); ctx.stroke();
     });

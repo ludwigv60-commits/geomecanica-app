@@ -125,14 +125,14 @@ export function hojaModelo(r: Reporte, listas: Partial<Listas> | undefined, rec:
   put(fc, 0, cF - 1, 'Amarillo: diaclasas · rojo: fallas', { tam: 5, i: true });
   put(fc, cF, 23, rec.con3d ? `${d.labor || 'Labor'} · ${d.desde || '—'} a ${d.hasta || '—'} · cuñas por riesgo a lo largo del avance; planta (norte arriba) a la izquierda` : `${d.labor || 'Labor'}${d.azimut != null ? ` · Az ${Math.round(d.azimut)}°` : ''} · fallas, vetas y contactos en su posición`, { tam: 5.2, i: true });
 
-  // ---- sección antes del desatado | con sostenimiento, cada una con su factor de seguridad ----
+  // ---- sección antes del desatado (riesgo por colores) | red estereográfica con la cobertura y los datos clave ----
   const b0 = fc + 1, s0 = b0 + 1, s1 = s0 + 13, sc = s1 + 1;
-  alto(b0, b0, 12); banda(b0, 0, 11, 'SECCIÓN · ANTES DEL DESATADO'); banda(b0, 12, 23, 'SECCIÓN · CON SOSTENIMIENTO');
+  alto(b0, b0, 12); banda(b0, 0, 11, 'SECCIÓN · ANTES DEL DESATADO'); banda(b0, 12, 23, 'RED ESTEREOGRÁFICA · COBERTURA');
   alto(s0, s1, 11);
   put(s0, 0, 23, rec.seccion || rec.pdf?.seccion ? '' : 'Falta ancho, alto o estructuras', { tam: 6 }, s1);
   if (rec.seccion || rec.pdf?.seccion) L.imagen(rec.seccion, 'png', [0, s0, 24, s1 + 1], rec.pdf?.seccion);
   alto(sc, sc, 16);
-  put(sc, 0, 23, `FS = fuerza que sostiene la cuña ÷ fuerza que la hace caer (por metro de labor). FS < 1 cae · 1 – 1.5 riesgo ALTO · 1.5 – 2 MEDIO · ≥ 2 BAJO (estable)${a?.zi ? ` · zona de influencia ${Math.round(a.zi.pct * 100)} % (${a.zi.tipo})` : ''}${(a?.notas ?? []).find(n => /no corta (el frente|la labor)/.test(n)) ? ' · ' + (a!.notas.find(n => /no corta (el frente|la labor)/.test(n))) : ''}`, { tam: 5.2, i: true, ajustar: true });
+  put(sc, 0, 23, `Riesgo de cada cuña por colores: rojo oscuro cae al desatar · rojo ALTO · naranja MEDIO · verde BAJO (estable)${a?.zi ? ` · zona de influencia ${Math.round(a.zi.pct * 100)} % (${a.zi.tipo})` : ''}${(a?.notas ?? []).find(n => /no corta (el frente|la labor)/.test(n)) ? ' · ' + (a!.notas.find(n => /no corta (el frente|la labor)/.test(n))) : ''}`, { tam: 5.2, i: true, ajustar: true });
   const g0 = sc + 1; // fila donde sigue la hoja
   // ---- condición geomecánica | sostenimiento (como la ficha Systra) ----
   alto(g0, g0, 12); banda(g0, 0, 11, 'CONDICIÓN GEOMECÁNICA'); banda(g0, 12, 23, 'TIPO DE SOSTENIMIENTO');

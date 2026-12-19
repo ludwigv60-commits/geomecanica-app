@@ -425,26 +425,26 @@ export function vistaCunas(r: Reporte, rmr: RmrZonas, modo: 'antes' | 'despues',
   prims.push({ t: 'poly', pts: [[caja[0], -0.12], [caja[2], -0.12]], borde: '#7F7F7F', ancho: 0.4 });
   const fila = (k: number) => -0.12 - ln * (1.05 + k * 1.05);
   const pct = a.zi ? `${Math.round(a.zi.pct * 100)} % (${a.zi.tipo})` : '';
-  // corto y de impacto: el FS, una línea de dato y la acción (el detalle va en la hoja de cuñas)
+  // corto y de impacto, sin cifras de factor de seguridad (pedido del usuario, 19-dic): cuántas cuñas hay, la acción
+  // y el riesgo por colores. El detalle numérico queda en la hoja de cuñas.
   const lin: { s: string; c?: string; b?: boolean }[] = [];
-  const colFs = (f: number) => (f < 1.5 ? COLOR_RIESGO.ALTO : f < 2 ? '#B26B00' : '#1B5E20');
   if (!n) lin.push({ s: 'SIN CUÑAS REMOVIBLES', b: true, c: '#1B5E20' }, { s: pct ? `zona de influencia ${pct}` : '' });
   else if (modo === 'antes') {
-    const f0 = rs.fs0Min ?? 0;
-    lin.push({ s: `FS SIN SOSTENER: ${fsTxt(f0)}`, c: colFs(f0), b: true });
-    lin.push({ s: `${n} cuñas · ${rs.caen} caen al desatar` });
-    lin.push({ s: f0 < 1.5 ? '→ Desatar y sostener ya' : '→ Desatar y verificar', c: f0 < 1.5 ? COLOR_RIESGO.ALTO : '#222222', b: true });
+    const alto = (rs.fs0Min ?? 0) < 1.5;
+    lin.push({ s: `${n} CUÑAS · ${rs.caen} CAEN AL DESATAR`, c: alto ? COLOR_RIESGO.ALTO : '#222222', b: true });
+    lin.push({ s: pct ? `zona de influencia ${pct}` : '' });
+    lin.push({ s: alto ? '→ Desatar y sostener ya' : '→ Desatar y verificar', c: alto ? COLOR_RIESGO.ALTO : '#222222', b: true });
   } else {
-    const fsC = rs.quedan ? rs.fsMin ?? 0 : null, fsFinal = fsDespues(r, a);
-    if (fsFinal != null) lin.push({ s: `FS CON SOSTENIMIENTO: ${fsTxt(fsFinal)}`, c: colFs(fsFinal), b: true });
-    lin.push({ s: rs.quedan ? `Queda${rs.quedan === 1 ? '' : 'n'} ${rs.quedan} cuña${rs.quedan === 1 ? '' : 's'} · FS ${fsTxt(fsC ?? 0)}` : 'No quedan cuñas sueltas' });
-    const malo = fsFinal != null && fsFinal < 1.5;
+    const fsFinal = fsDespues(r, a), malo = fsFinal != null && fsFinal < 1.5;
+    lin.push({ s: rs.quedan ? `QUEDA${rs.quedan === 1 ? '' : 'N'} ${rs.quedan} CUÑA${rs.quedan === 1 ? '' : 'S'} SOSTENIDA${rs.quedan === 1 ? '' : 'S'}` : 'NO QUEDAN CUÑAS SUELTAS', c: malo ? COLOR_RIESGO.ALTO : '#1B5E20', b: true });
+    lin.push({ s: rs.desatadas ? `${rs.desatadas} desatada${rs.desatadas === 1 ? '' : 's'}` : '' });
     lin.push({ s: malo ? '→ Reforzar el sostenimiento' : '→ Sostenimiento adecuado', c: malo ? COLOR_RIESGO.ALTO : '#1B5E20', b: true });
   }
-  lin.forEach((l, k) => { if (l.s) prims.push({ t: 'texto', p: [xL, fila(k)], s: l.s, tam: k === 0 ? 5.2 : 4.6, color: l.c ?? '#111111', negrita: l.b, ancla: 'izq' }); });
-  // leyenda de colores
-  const ly = fila(lin.length) - ln * 0.15, sw = w * 0.045;
-  const ley: [string, string][] = [...(modo === 'antes' ? [[COLOR_CAE, 'Cae FS<1']] as [string, string][] : []), [COLOR_RIESGO.ALTO, modo === 'antes' ? '1–1.5' : 'FS<1.5'], [COLOR_RIESGO.MEDIO, '1.5–2'], [COLOR_RIESGO.BAJO, 'FS≥2']];
+  const vis = lin.filter(l => l.s);
+  vis.forEach((l, k) => prims.push({ t: 'texto', p: [xL, fila(k)], s: l.s, tam: k === 0 ? 5.2 : 4.6, color: l.c ?? '#111111', negrita: l.b, ancla: 'izq' }));
+  // leyenda de colores (riesgo)
+  const ly = fila(3) - ln * 0.15, sw = w * 0.045;
+  const ley: [string, string][] = [...(modo === 'antes' ? [[COLOR_CAE, 'Cae']] as [string, string][] : []), [COLOR_RIESGO.ALTO, 'Alto'], [COLOR_RIESGO.MEDIO, 'Medio'], [COLOR_RIESGO.BAJO, 'Bajo']];
   ley.forEach(([c, t], k) => {
     const x = xL + k * w * (modo === 'antes' ? 0.235 : 0.3);
     prims.push({ t: 'poly', pts: [[x, ly], [x + sw, ly], [x + sw, ly + ln * 0.6], [x, ly + ln * 0.6]], cerrado: true, relleno: c, opac: 0.85, borde: '#333333', ancho: 0.3 });

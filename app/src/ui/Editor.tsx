@@ -18,8 +18,9 @@ import { textoFamilia } from '../ia/anotacion';
 import { entregar, nombreArchivo, MIME_PDF, MIME_XLSX } from '../export/compartir';
 import { aSvg, vistaSeccion } from '../export/croquis';
 import { PlantaEditable } from './PlantaEditable';
+import { vistaEstereo } from '../export/estereo';
 import { Visor3D } from './Visor3D';
-import { analizarCunas, fsTxt, graficoFS, resumen as resumenCunas, vistaCunas } from '../export/cunas2d';
+import { analizarCunas, resumen as resumenCunas, vistaCunas } from '../export/cunas2d';
 import { aplicarPlantilla, plantillaTipo, revisarTipo } from '../ia/plantilla-roca';
 import type { TipoRoca } from '../core/rmr';
 import { SECCIONES, SECCION_OTRA, seccionDe, seccionPorId } from '../core/sostenimiento';
@@ -245,7 +246,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
   const tarjetaVistas = (<>
           {r.familias.some(f => f.dip != null && f.dipdir != null) && (() => {
             const rz = { HI: c.zonas.HI.total, CORONA: c.zonas.CORONA.total, HD: c.zonas.HD.total };
-            const an = analizarCunas(r), va = vistaCunas(r, rz, 'antes', 0.72, false, 280), vd = vistaCunas(r, rz, 'despues', 0.72, false, 280), gf = graficoFS(r, 1.7);
+            const an = analizarCunas(r), va = vistaCunas(r, rz, 'antes', 0.72, false, 280), vd = vistaEstereo(r, 0.62, 280, listas);
             const se = va ? null : r.ancho && r.alto ? vistaSeccion(r, rz) : null, rs = an ? resumenCunas(an) : null;
             return <section className="tarjeta vistas">
               <h3>Vista planta y vista sección</h3>
@@ -254,18 +255,17 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
               <h3>Vista 3D: cuñas a lo largo del avance</h3>
               <Visor3D r={r} rz={rz} />
               {va && vd ? <>
-                <h3>Sección: antes del desatado y con sostenimiento</h3>
+                <h3>Sección antes del desatado y red estereográfica</h3>
                 <div className="rejilla2 secciones">
                   <div dangerouslySetInnerHTML={{ __html: aSvg(va, 300, 417) }} />
-                  <div dangerouslySetInnerHTML={{ __html: aSvg(vd, 300, 417) }} />
+                  <div dangerouslySetInnerHTML={{ __html: aSvg(vd, 300, 484) }} />
                 </div>
                 {rs && <div className="resumen-cunas">
                   <div className="rc antes"><small>Antes del desatado</small><b>{an!.bloques.length} cuñas</b><span>CAEN {rs.caen} · ALTO {rs.antes.ALTO - rs.caen} · MEDIO {rs.antes.MEDIO} · BAJO {rs.antes.BAJO}</span></div>
-                  <div className={`rc ${rs.despues.ALTO ? 'mal' : rs.despues.MEDIO ? 'medio' : 'bien'}`}><small>Desatado y sostenido</small><b>{rs.quedan ? `FS mín ${fsTxt(rs.fsMin ?? 0)}` : 'Sin cuñas sueltas'}</b><span>{rs.desatadas} desatadas · quedan {rs.quedan}: ALTO {rs.despues.ALTO} · MEDIO {rs.despues.MEDIO} · BAJO {rs.despues.BAJO}</span></div>
+                  <div className={`rc ${rs.despues.ALTO ? 'mal' : rs.despues.MEDIO ? 'medio' : 'bien'}`}><small>Desatado y sostenido</small><b>{rs.quedan ? `Quedan ${rs.quedan} cuñas` : 'Sin cuñas sueltas'}</b><span>{rs.desatadas} desatadas · riesgo ALTO {rs.despues.ALTO} · MEDIO {rs.despues.MEDIO} · BAJO {rs.despues.BAJO}</span></div>
                 </div>}
-                {gf && <div className="grafico-fs" dangerouslySetInnerHTML={{ __html: aSvg(gf, 600, 353) }} />}
                 {(va.notas.length > 0) && <ul className="tenue">{va.notas.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-                <p className="tenue">Análisis 2D en la sección del frente, con la red de diaclasas a su espaciamiento y solo dentro de la zona de influencia. El PDF trae una hoja con la tabla de cada cuña. Para el FS 3D de cuñas de tres planos use Unwedge.</p>
+                <p className="tenue">Análisis 2D en la sección del frente, con la red de diaclasas a su espaciamiento y solo dentro de la zona de influencia. El PDF trae una hoja con la tabla de cada cuña.</p>
               </> : se ? <div dangerouslySetInnerHTML={{ __html: aSvg(se) }} /> : <p className="tenue">Falta ancho, alto o 2 estructuras medidas para la sección.</p>}
             </section>;
           })()}
@@ -406,7 +406,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
         <section className="tarjeta">
           <h3>Sostenimiento {(r.sugeridos ?? []).includes('sostenimiento') && <span className="sugerido">Según Systra</span>}</h3>
           {r.sostenimiento.map((l, i) => (
-            <div key={i} className="fila"><input value={l} onChange={e => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? e.target.value : x))} />
+            <div key={i} className="fila"><LineaLarga valor={l} on={v => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? v : x))} />
               <button className="btn mini" onClick={() => set('sostenimiento', r.sostenimiento.filter((_, j) => j !== i))}>×</button></div>
           ))}
           <button className="btn mini" onClick={() => set('sostenimiento', [...r.sostenimiento, ''])}>+ Línea</button>
@@ -547,7 +547,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
           <section className="tarjeta">
             <h3>Indicaciones de sostenimiento (lo que va al formato)</h3>
             {r.sostenimiento.map((l, i) => (
-              <div key={i} className="fila"><input value={l} onChange={e => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? e.target.value : x))} />
+              <div key={i} className="fila"><LineaLarga valor={l} on={v => set('sostenimiento', r.sostenimiento.map((x, j) => j === i ? v : x))} />
                 <button className="btn mini" onClick={() => set('sostenimiento', r.sostenimiento.filter((_, j) => j !== i))}>×</button></div>
             ))}
             <button className="btn mini" onClick={() => set('sostenimiento', [...r.sostenimiento, ''])}>+ Línea</button>
@@ -654,6 +654,13 @@ function SelectorRmr({ par, clase, pts, dato, on, onDato }: { par: Parametro; cl
     </div>
   );
 }
+/** Línea de texto que crece sola: si el texto no entra en un renglón baja al siguiente dentro del mismo recuadro
+ *  (no se corta ni se esconde). Enter no agrega saltos: cada indicación es una línea del formato. */
+function LineaLarga({ valor, on }: { valor: string; on: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const t = ref.current; if (!t) return; t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; }, [valor]);
+  return <textarea ref={ref} className="linea-larga" rows={1} value={valor} onChange={e => on(e.target.value.replace(/\n/g, ' '))} />;
+}
 function SelectorQ({ titulo, opciones, r, mismo, k, on }: { titulo: string; opciones: readonly OpcionQ[]; r: Reporte; mismo: boolean; k: 'jn' | 'jr' | 'ja' | 'jw' | 'srf'; on: (z: Zona, k: 'jn' | 'jr' | 'ja' | 'jw' | 'srf', v: number) => void }) {
   // "Otro valor": si el valor no está en la tabla (o el usuario lo elige), se escribe a mano.
   const [otro, setOtro] = useState<Partial<Record<Zona, boolean>>>({});
@@ -730,7 +737,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         if (tipo === 'pdf') datos = await (await import('../export/modeloPdf')).generarModeloPdf(r, listas, { ...logos, img3d });
         else {
           const im = await import('../export/imagenes');
-          const v = await im.vistasPng(r, true, img3d?.apaisada ?? img3d?.caja).catch(() => ({} as { planta?: Uint8Array; seccion?: Uint8Array }));
+          const v = await im.vistasPng(r, true, img3d?.apaisada ?? img3d?.caja, listas).catch(() => ({} as { planta?: Uint8Array; seccion?: Uint8Array }));
           const fr = (r.fotos ?? []).find(x => x.zona === 'FRENTE') ?? r.fotos?.[0];
           const frente = fr ? await im.fotoConTrazas(r, fr).catch(() => null) : null;
           datos = await mx.generarModeloXlsx(r, listas, { ...logos, planta: v.planta, seccion: v.seccion, fs: (v as { fs?: Uint8Array }).fs, frente: frente ?? undefined, con3d: !!img3d?.caja && !!v.planta });
@@ -745,10 +752,10 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       }
       const plantilla = await fetch(`./plantilla/formato.${tipo}`).then(x => { if (!x.ok) throw new Error('No se encontró la plantilla'); return x.arrayBuffer(); });
       let aviso = '';
-      const vistas = tipo === 'xlsx' ? await (await import('../export/imagenes')).vistasPng(r, false, img3d?.caja).catch(e => ({ errores: [String(e)] } as { errores: string[]; planta?: undefined; seccion?: undefined })) : null;
+      const vistas = tipo === 'xlsx' ? await (await import('../export/imagenes')).vistasPng(r, false, img3d?.caja, listas).catch(e => ({ errores: [String(e)] } as { errores: string[]; planta?: undefined; seccion?: undefined })) : null;
       if (vistas && r.familias.some(f => f.dip != null && f.dipdir != null) && (!vistas.planta || !vistas.seccion))
         aviso = ` Ojo: el Excel salió sin ${!vistas.planta && !vistas.seccion ? 'las vistas' : !vistas.planta ? 'la vista en planta' : 'la vista en sección'}${vistas.errores?.length ? ` (${vistas.errores.join('; ')})` : '; revise azimut, ancho y alto'}.`;
-      const datos = tipo === 'xlsx' ? await (await import('../export/xlsx')).generarXlsx(r, plantilla, vistas ?? {}) : await (await import('../export/pdf')).generarPdf(r, plantilla, img3d);
+      const datos = tipo === 'xlsx' ? await (await import('../export/xlsx')).generarXlsx(r, plantilla, vistas ?? {}) : await (await import('../export/pdf')).generarPdf(r, plantilla, img3d, listas);
       const nombre = nombreArchivo(r, tipo), mime = tipo === 'xlsx' ? MIME_XLSX : MIME_PDF;
       const res = await entregar(datos, nombre, mime);
       if (res === 'tocar') { setListo({ datos, nombre, mime, tipo: tipo === 'xlsx' ? 'Excel' : 'PDF' }); setMsg(`Listo. Toque el botón para guardar o enviar el ${tipo === 'xlsx' ? 'Excel' : 'PDF'}.${aviso}`); return; }
