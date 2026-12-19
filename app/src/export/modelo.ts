@@ -93,5 +93,14 @@ export function datosModelo(r: Reporte, listas?: Partial<Listas>) {
   };
 }
 export type DatosModelo = ReturnType<typeof datosModelo>;
-export const nombreModelo = (r: Reporte, ext: string) =>
-  `REPORTE MODELO ${(r.labor || 'labor').replace(/[^\wÁÉÍÓÚÑáéíóúñ.+-]+/g, '_')} ${r.desde.replace(/[^\w.+-]+/g, '')} ${r.fecha}.${ext}`.replace(/\s+/g, '_');
+/** Nombre para ubicar el reporte en la carpeta (pedido del usuario 19-dic): LABOR + PK inicio y PK final,
+ *  ej. "RAMPA NORTE FRENTE PK 1130 a 1133.4" o "RAMPA NORTE CMC 570 PK 0+00 a 0+03.5". */
+export function nombreLabor(r: Reporte): string {
+  let lab = (r.labor || 'LABOR').trim().toUpperCase();
+  if (r.tipoLabor === 'CAMARA') { if (r.rampa && !/RAMPA/.test(lab)) lab = `RAMPA ${r.rampa.toUpperCase()} ${lab}`; }
+  else if (!/FRENTE/.test(lab)) lab += ' FRENTE';
+  const pk = [r.desde, r.hasta].map(x => (x ?? '').trim()).filter(Boolean);
+  return `${lab}${pk.length ? ` PK ${pk.join(' a ')}` : ''}`.replace(/[\\/:*?"<>|#%]+/g, '-').replace(/\s+/g, ' ').trim();
+}
+export const nombreModelo = (r: Reporte, ext: string) => `${nombreLabor(r)} MODELO MARCOBRE.${ext}`;
+export const nombreAesa = (r: Reporte, ext: string) => `${nombreLabor(r)} FORMATO AESA.${ext}`;
