@@ -430,6 +430,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
               <Segmentos valor={r.verificacion[it]} opciones={['CUMPLE', 'NO CUMPLE', 'NO APLICA']}
                 on={v => set('verificacion', { ...r.verificacion, [it]: v as Verif })} /></div>
           ))}
+          <Campo t="Observaciones"><textarea rows={3} placeholder="Escriba sus observaciones (salen en el recuadro OBSERVACIONES del formato)" value={r.observaciones} onChange={e => set('observaciones', e.target.value)} /></Campo>
         </section>
         <section className="tarjeta">
           <h3>Firmas</h3>
@@ -855,20 +856,32 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     if (!listas.flujoUrl) { setMsgE('Para llenar la base hace falta la dirección del envío (Power Automate) en ⚙️.'); return; }
     try {
       const od = await import('../export/onedrive'), { filaBD } = await import('../export/bdGeo'), { nombreLabor } = await import('../export/modelo');
-      const fila = filaBD(r), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `BD ${nombreLabor(r)}`, extra = { tipo: 'bd', fila };
+      const rb = await laborFija(r);
+      const fila = filaBD(rb), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `BD ${nombreLabor(rb)}`, extra = { tipo: 'bd', fila };
       if (fila['Progresiva - Desde'] == null) { setMsgE('Falta el PK "Desde" del mapeo: sin él no se puede ubicar la fila en la base.'); return; }
       const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). La base se llenará sola apenas haya señal.`); };
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }
       setMsgE('Enviando a la base de datos…');
       try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
       catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
-      setMsgE(`✅ ENVIADO a la base: ${nombreLabor(r)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.${fila['_rampa'] && r.tipoLabor === 'CAMARA' && fila['_pkRampa'] == null ? ' Ojo: falta el PK de la rampa en el empalme; sin él el tipo proyectado de Systra queda en blanco.' : ''}`);
+      setMsgE(`✅ ENVIADO a la base: ${nombreLabor(rb)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.${fila['_rampa'] && r.tipoLabor === 'CAMARA' && fila['_pkRampa'] == null ? ' Ojo: falta el PK de la rampa en el empalme; sin él el tipo proyectado de Systra queda en blanco.' : ''}`);
     } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO a la base: ${(e as Error).message} Vuelva a tocar BD-GEOMECÁNICA.`); }
   };
   /** Aviso "¿no será…?" cuando la labor escrita no es conocida pero se parece a una (el usuario decide). */
   const [dudaLabor, setDudaLabor] = useState<{ escrito: string; sugerida: string } | null>(null);
   const confirmadas = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem('lk-labores-confirmadas') ?? '{}'); } catch { return {}; } };
-  /** REPORTE BD MARCOBRE: llena la fila de la BD y el V.G. de la supervisión; el flujo lo guarda en Registro de mapeos/año/mes/labor
+
+  /** Regla del usuario (20-dic): la misma labor escrita distinto ("CMC 702" / "CMC 702 SW") usa el PRIMER nombre que se usó. */
+  const laborFija = async (rep: Reporte): Promise<Reporte> => {
+    if (!esCamara(rep) || !rep.labor?.trim()) return rep;
+    const { primeraLabor } = await import('../core/labores');
+    const { leerConfig } = await import('../store');
+    let usadas: string[] = []; try { usadas = JSON.parse(localStorage.getItem('lk-labores-usadas') || '[]'); } catch { /* vacío */ }
+    const hist = (await leerConfig<Reporte[]>('historialBD').catch(() => undefined)) ?? [];
+    const nombre = primeraLabor(rep.labor.trim(), [...usadas, ...hist.map(h => h.labor), ...listas.labores]);
+    if (!usadas.some(u => u === nombre)) localStorage.setItem('lk-labores-usadas', JSON.stringify([...usadas, nombre]));
+    return nombre === rep.labor ? rep : { ...rep, labor: nombre };
+  };  /** REPORTE BD MARCOBRE: llena la fila de la BD y el V.G. de la supervisión; el flujo lo guarda en Registro de mapeos/año/mes/labor
    *  con el número de estación que le da la BD (mismo número en los dos). carpetaLabor = la que el usuario eligió en el aviso. */
   const enviarVG = async (carpetaLabor?: string) => {
     setListo(null); setListoVarios(null); setDudaLabor(null);
@@ -876,10 +889,9 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     try {
       const od = await import('../export/onedrive'), { filaBD } = await import('../export/bdGeo'), vg = await import('../export/vg');
       const { leerConfig } = await import('../store');
-      const plantilla = await leerConfig<ArrayBuffer>('plantilla:vg').catch(() => undefined);
-      if (!plantilla) { setMsgE('❌ Falta la plantilla V.G. en este celular: cargue de nuevo el paquete de datos de Justa (justa_datos.json) en ⚙️.'); return; }
       if (pk(r.desde ?? '') == null) { setMsgE('Falta el PK "Desde" del mapeo: sin él no se puede ubicar la fila en la base.'); return; }
       // ¿la labor escrita es conocida? (BD importada + listas). Si se parece a otra, solo se avisa.
+      if (!carpetaLabor) { const rf = await laborFija(r); if (rf.labor !== r.labor) carpetaLabor = rf.labor; }
       if (!carpetaLabor && esCamara(r)) {
         const hist = (await leerConfig<Reporte[]>('historialBD').catch(() => undefined)) ?? [];
         const { sugerirLabor } = await import('../core/labores');
@@ -888,13 +900,15 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         if (sug && confirmadas()[n] == null) { setDudaLabor({ escrito: n, sugerida: sug }); setMsgE(null); return; }
         if (sug && confirmadas()[n]) carpetaLabor = confirmadas()[n];
       }
-      const rr = carpetaLabor ? { ...r, labor: carpetaLabor } : r;
+      const rr = carpetaLabor ? { ...r, labor: carpetaLabor } : await laborFija(r);
       const fila = filaBD(rr), destino = vg.destinoVG(rr);
       setMsgE('Preparando el V.G. con la foto frontal…');
       const fr = (r.fotos ?? []).find(f => f.zona === 'FRENTE');
       const limpia = fr ? await (await import('../export/imagenes')).fotoLimpia(fr) : null;
-      const xlsx = await vg.generarVG(rr, plantilla, limpia ? { ...limpia, trazas: fr?.trazas } : null);
-      const extra = { tipo: 'vg', fila, vg: { carpeta: destino.carpeta, xlsx: { nombre: destino.xlsx, b64: od.base64(xlsx) }, foto: limpia ? { nombre: destino.foto, b64: od.base64(limpia.jpg) } : null } };
+      // la plantilla V.G. está en SharePoint (_SISTEMA LK): el flujo la copia y la llena con estos datos
+      const fotoB64 = limpia ? od.base64(limpia.jpg) : '';
+      const datos = vg.datosVG(rr, limpia ? { ...limpia, b64: fotoB64, trazas: fr?.trazas } : null);
+      const extra = { tipo: 'vg', fila, vg: { carpeta: destino.carpeta, xlsx: { nombre: destino.xlsx }, datos, foto: limpia ? { nombre: destino.foto, b64: fotoB64 } : null } };
       const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `VG ${destino.carpeta}`;
       const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). El V.G. y la base se llenarán solos apenas haya señal.`); };
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }

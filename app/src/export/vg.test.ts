@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import JSZip from 'jszip';
-import { celdasVG, destinoVG, generarVG, iniciales, normalizarNombre } from './vg';
+import { celdasVG, datosVG, destinoVG, generarVG, iniciales, normalizarNombre } from './vg';
 import { reporte259 } from './export.test';
 
 const PLANTILLA = process.env.LK_PLANTILLA_VG ?? '/mnt/project-files/reporte-vg/plantilla_VG_PRIVADO.xlsx';
@@ -40,5 +40,19 @@ describe('V.G. Marcobre', () => {
     expect(d.match(/name="Traza /g)!.length).toBe(3);
     expect(d).toContain('textlink="Hoja4!A4"'); expect(d).toContain('textlink="Hoja4!A18"');
     expect(z.file('xl/calcChain.xml')).toBeNull();
+  });
+  it('datos para llenar la plantilla en SharePoint: celdas en texto, trazas de 0 a 1 y rótulos', () => {
+    const r = { ...reporte259(), rampa: 'Norte' as const, familias: [{ abrev: 'SD', dip: 75, dipdir: 40 }, { abrev: 'F', dip: 62, dipdir: 50 }] };
+    const trazas = { w: 1600, h: 1200, segmentos: [
+      { x1: 300, y1: 100, x2: 900, y2: 1100, ang: 0, largo: 1100, familia: 0 },
+      { x1: 1100, y1: 50, x2: 1500, y2: 1150, ang: 0, largo: 1150, familia: 1 }] };
+    const d = datosVG(r, { jpg: new Uint8Array(), b64: 'AAAA', w: 800, h: 600, trazas });
+    expect(typeof d.celdas.A28).toBe('string'); expect(d.celdas.A28).toContain('D1: 75°/040°');
+    expect(d.celdas.A10).toBe(924.7);
+    expect(d.lineas.length).toBeGreaterThanOrEqual(2);
+    for (const l of d.lineas) for (const v of [l.x1, l.y1, l.x2, l.y2]) { expect(v).toBeGreaterThanOrEqual(-0.01); expect(v).toBeLessThanOrEqual(1.01); }
+    expect(d.lineas.some(l => l.color === '#FF2A2A')).toBe(true);
+    expect(d.rotulos.map(x => x.texto.split(':')[0])).toEqual(expect.arrayContaining(['D1', 'F1']));
+    expect(datosVG(r, null).foto).toBeNull();
   });
 });

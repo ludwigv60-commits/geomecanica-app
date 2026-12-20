@@ -18,7 +18,7 @@ const tintaRgb = () => (tinta() === 'negro' ? rgb(0, 0, 0) : rgb(0.05, 0.2, 0.62
 const celdas = MAPA.celdas as unknown as Record<string, [number, number, number, number]>;
 
 /** Quita lo que la fuente estándar (WinAnsi) no puede dibujar. */
-export const limpiar = (s: string) => s.replace(/[≤]/g, '<=').replace(/[≥]/g, '>=').replace(/[−–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF•\n]/g, '');
+export const limpiar = (s: string) => s.replace(/[′‘’`´]/g, "'").replace(/[″“”]/g, '"').replace(/[≤]/g, '<=').replace(/[≥]/g, '>=').replace(/[−–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF•\n]/g, '');
 
 export function partirLineas(t: string, font: PDFFont, size: number, ancho: number): string[] {
   const out: string[] = [];
