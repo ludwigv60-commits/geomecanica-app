@@ -88,8 +88,12 @@ export function estructurasVG(r: Reporte) {
 export function textoDescripcion(r: Reporte): Run[] {
   const z = zonaQueManda(r), lit = r.litologia?.[z] || r.litologia?.CORONA || r.litologia?.HI || r.litologia?.HD || '';
   const es = estructurasVG(r);
-  const nD = r.familias.filter(f => f.abrev === 'SD').length, otras = r.familias.length - nD;
-  const cab = es.length ? ` Presenta ${String(nD).padStart(2, '0')} familias de discontinuidades${otras ? ` y ${otras} estructura(s) mayor(es)` : ''}:\n` : ' Sin estructuras registradas.\n';
+  // como lo escribe la supervisión: "Presenta 03 familias de discontinuidades y 1 falla:"
+  const nD = r.familias.filter(f => f.abrev === 'SD').length;
+  const SING: Record<string, [string, string]> = { F: ['falla', 'fallas'], V: ['veta', 'vetas'], C: ['contacto', 'contactos'], A: ['aleatoria', 'aleatorias'] };
+  const otras = Object.entries(SING).map(([k, [u, v]]) => { const n = r.familias.filter(f => f.abrev === k).length; return n ? `${n} ${n === 1 ? u : v}` : ''; }).filter(Boolean);
+  const resto = otras.length ? ` y ${otras.length > 1 ? `${otras.slice(0, -1).join(', ')} y ${otras.at(-1)}` : otras[0]}` : '';
+  const cab = es.length ? ` Presenta ${String(nD).padStart(2, '0')} familias de discontinuidades${resto}:\n` : ' Sin estructuras registradas.\n';
   const runs: Run[] = [
     { t: 'Formación Geológica / Alteracion :', b: true }, { t: `${lit}\n\n` },
     { t: 'Macizo Rocoso: ', b: true }, { t: `${r.condicion ? ` ${r.condicion}` : ''}\n\n` },
@@ -112,16 +116,22 @@ export function celdasVG(r: Reporte): Record<string, number | string | Run[] | n
   const sost = lineasSostenimiento(r);
   const tipo = c.tipoFinal ? c.tipoFinal.replace('-', '') : '';
   const obs = [`\n-Colocar sostenimiento para roca TIPO ST: ${tipo}`, ...sost, ...(r.observaciones ? [r.observaciones] : [])].join('\n');
+  const jvT = r.jv != null && Number.isFinite(r.jv) ? Math.round(r.jv) : null;
+  const [jx, jy, jz] = jvT == null ? [null, null, null] : [Math.ceil(jvT / 3), Math.ceil((jvT - Math.ceil(jvT / 3)) / 2), jvT - Math.ceil(jvT / 3) - Math.ceil((jvT - Math.ceil(jvT / 3)) / 2)];
+  // cámaras: su PK propio va en A10/C10 y el "PK de cobertura" (E10/F10) es el PK de la rampa en el empalme (de ahí sale la cobertura)
+  const pkR = camara ? pk(r.pkRampa ?? '') : null;
   const v: Record<string, number | string | Run[] | null> = {
     A4: `PROYECTO JUSTA SUBTERRANEA${rp ? ` RP ${rp.toUpperCase()}` : ''}`,
     E8: camara ? normalizarNombre(r.labor) : `RAMPA ${rp!.toUpperCase()}`,
     A10: desde, C10: hasta,
+    ...(pkR != null ? { E10: pkR, F10: pkR } : {}),
     N2: r.ancho ?? null, N3: r.alto ?? null,
     Q10: null, // la estación la pone el flujo con la BD (misma numeración que la BD)
     A11: `Realizado: ${iniciales(r.supervisor)}       Revisado: ${iniciales(revisa)}`,
     E11: hora ? `Hora: ${hora}` : 'Hora:', G11: `Fecha: ${fechaDMY(r.fecha)}`,
-    Q11: r.jv ?? null, Q12: null, Q13: null,
-    C17: c.rqd != null ? Math.round(Math.max(10, c.rqd) * 10) / 10 : null,
+    // juntas por metro en x, y, z (como en los V.G. llenados a mano: el Jv repartido en tres, ej. 20 → 7, 7, 6) y RQD = 115 − 3.3·Jv
+    Q11: jx, Q12: jy, Q13: jz,
+    C17: jvT != null ? Math.round(Math.min(100, Math.max(0, 115 - 3.3 * jvT)) * 10) / 10 : c.rqd != null ? Math.round(Math.max(10, c.rqd) * 10) / 10 : null,
     C18: q.jn ?? null, C19: q.jr ?? null, C20: q.ja ?? null, C21: q.jw ?? null, C22: q.srf ?? null,
     H22: r.ajuste[z] ?? null,
     A28: textoDescripcion(r),
@@ -244,6 +254,7 @@ export async function generarVG(r: Reporte, plantilla: ArrayBuffer | Uint8Array,
 
 // ---------- V.G. armado en SharePoint (cuando el celular no tiene la plantilla) ----------
 export interface DatosVG {
+  rampa: string; // 'Sur' → la hoja coberturas usa la fórmula de la rampa Sur (la plantilla viene con la de Norte)
   celdas: Record<string, number | string | null>;
   foto: { b64: string; w: number; h: number } | null;
   lineas: { x1: number; y1: number; x2: number; y2: number; color: string; nombre: string }[];
@@ -255,7 +266,7 @@ export interface DatosVG {
 export function datosVG(r: Reporte, foto?: (FotoVG & { b64: string }) | null): DatosVG {
   const celdas: Record<string, number | string | null> = {};
   for (const [ref, v] of Object.entries(celdasVG(r))) celdas[ref] = Array.isArray(v) ? v.map(x => x.t).join('') : v;
-  const out: DatosVG = { celdas, foto: foto ? { b64: foto.b64, w: foto.w, h: foto.h } : null, lineas: [], rotulos: [] };
+  const out: DatosVG = { rampa: rampaDe(r), celdas, foto: foto ? { b64: foto.b64, w: foto.w, h: foto.h } : null, lineas: [], rotulos: [] };
   const t = foto?.trazas;
   if (!foto || !t?.segmentos.length) return out;
   const nx = (x: number) => Math.round(x / t.w * 10000) / 10000, ny = (y: number) => Math.round(y / t.h * 10000) / 10000;
