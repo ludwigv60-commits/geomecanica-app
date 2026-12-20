@@ -423,3 +423,6 @@ details.ajuste[open] > summary::after { content:'▾'; }
 .aviso-envio.ok { background:#e6f6ea; color:#0f6b2b; border:1px solid #7ccf93; font-weight:600; }
 .aviso-envio.mal { background:#fde8e8; color:#a11717; border:1px solid #f08a8a; font-weight:600; }
 .aviso-envio.espera { background:#fff6db; color:#7a5a00; border:1px solid #f0cf6b; }
+
+/* iPhone: un campo con letra menor a 16px hace zoom al tocarlo; así solo sale el teclado */
+.campo input, .campo select, .campo textarea, textarea { font-size:16px; }

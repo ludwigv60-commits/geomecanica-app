@@ -43,6 +43,14 @@ export function destinoVG(r: Reporte, raiz = '5. Mapeos/Registro de mapeos') {
   };
 }
 
+/** Igual que destinoVG pero para el flujo: en cámaras el nombre de la labor va como {LABOR} y el flujo pone el que ya usa la BD
+ *  (el primero que se usó, aunque este celular lo escriba distinto). El número de estación va como {N}. */
+export function destinoVGFlujo(r: Reporte, raiz = '5. Mapeos/Registro de mapeos') {
+  const d = destinoVG(r, raiz), camara = esCamara(r) || !rampaDe(r);
+  const con = (t: string) => camara ? t.split(d.carpetaLabor).join('{LABOR}') : t;
+  return { carpeta: con(d.carpeta), xlsx: con(d.xlsx), pdf: con(d.foto.replace(/\.jpeg$/, '.pdf')) };
+}
+
 /** Limpia lo escrito sin cambiar la labor: mayúsculas, sin tildes ni signos, letras y números separados ("cma-579se" → "CMA 579 SE"). */
 export function normalizarNombre(t: string): string {
   return sinTilde(t || '').toUpperCase().replace(/[._\-/\\,]+/g, ' ')

@@ -806,7 +806,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     const resumen = `${archivos.length} archivos (${mb.toFixed(1)} MB): PDF y Excel del reporte modelo, base de datos con ${todos.length} mapeo${todos.length === 1 ? "" : "s"}${nf ? ` y ${nf} foto${nf > 1 ? 's' : ''} (original y con trazas)` : ', sin fotos'}`;
     return { archivos, raiz, resumen, titulo: `${r.labor || 'labor'} ${r.desde ?? ''}-${r.hasta ?? ''} ${r.fecha || ''}`.replace(/\s+/g, ' ').trim() };
   };
-  type Paquete = Awaited<ReturnType<typeof prepararPaquete>>;
+  type Paquete = Awaited<ReturnType<typeof prepararPaquete>> & { extra?: Record<string, unknown> };
   /** Solo el PDF del formato AESA (nombre distinto al modelo Marcobre: LABOR PK … FORMATO AESA.pdf). */
   const paqueteAesa = async (): Promise<Paquete> => {
     setMsgE('Generando el PDF del formato AESA…');
@@ -814,7 +814,15 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     const plantilla = await fetch('./plantilla/formato.pdf').then(x => { if (!x.ok) throw new Error('No se encontró la plantilla'); return x.arrayBuffer(); });
     const datos = await (await import('../export/pdf')).generarPdf(r, plantilla, img3d, listas);
     const { nombreAesa, nombreLabor } = await import('../export/modelo');
-    return { archivos: [{ datos, nombre: nombreAesa(r, 'pdf'), tipo: MIME_PDF }], raiz: nombreLabor(r), resumen: 'PDF del formato AESA', titulo: nombreLabor(r) };
+    // con el flujo: además va a Registro de mapeos/año/mes/LABOR junto a su V.G., con el mismo nombre y número de estación
+    // (el flujo consulta la BD sin escribir en ella: número y nombre de la labor que ya usa la base)
+    let extra: Record<string, unknown> | undefined, resumen = 'PDF del formato AESA';
+    if (listas.flujoUrl && pk(r.desde ?? '') != null) {
+      const rr = await laborFija(r), { filaBD } = await import('../export/bdGeo'), vg = await import('../export/vg'), d = vg.destinoVGFlujo(rr);
+      extra = { tipo: 'aesa', fila: { ...filaBD(rr), _consultar: true }, aesa: { carpeta: d.carpeta, nombre: d.pdf } };
+      resumen = `PDF del formato AESA (también a ${vg.destinoVG(rr).carpeta.replace(/^5\. Mapeos\//, '')}, junto a su V.G.)`;
+    }
+    return { archivos: [{ datos, nombre: nombreAesa(r, 'pdf'), tipo: MIME_PDF }], raiz: nombreLabor(r), resumen, titulo: nombreLabor(r), extra };
   };
   /** Envío automático: flujo de Power Automate de la empresa (o el puente antiguo). */
   const urlCarpeta = listas.flujoUrl || listas.puenteUrl;
@@ -822,12 +830,12 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
   const porPuente = async (p: Paquete, grupos?: ArchivoEnvio[][]) => {
     const od = await import('../export/onedrive'), carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO;
     const guardar = async (g: ArchivoEnvio[][], por: string) => {
-      await od.encolar(carpeta, p.titulo, g);
+      await od.encolar(carpeta, p.titulo, g, p.extra);
       setMsgE(`📥 Guardado en el celular (${por}). Se enviará solo a la carpeta ${carpeta} apenas haya señal, aunque cierre la app.`);
     };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar(grupos ?? od.lotes(p.archivos), 'sin conexión'); return; }
     try {
-      const n = await od.enviarACarpeta(urlCarpeta!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
+      const n = await od.enviarACarpeta(urlCarpeta!, carpeta, p.titulo, p.archivos, setMsgE, grupos, p.extra);
       setMsgE(`✅ ENVIADO a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos.`);
     } catch (e) {
       if (e instanceof od.PuenteAntiguo) {
@@ -901,14 +909,15 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         if (sug && confirmadas()[n]) carpetaLabor = confirmadas()[n];
       }
       const rr = carpetaLabor ? { ...r, labor: carpetaLabor } : await laborFija(r);
-      const fila = filaBD(rr), destino = vg.destinoVG(rr);
+      const fila = filaBD(rr), destino = vg.destinoVG(rr), flujo = vg.destinoVGFlujo(rr);
       setMsgE('Preparando el V.G. con la foto frontal…');
       const fr = (r.fotos ?? []).find(f => f.zona === 'FRENTE');
       const limpia = fr ? await (await import('../export/imagenes')).fotoLimpia(fr) : null;
       // la plantilla V.G. está en SharePoint (_SISTEMA LK): el flujo la copia y la llena con estos datos
       const fotoB64 = limpia ? od.base64(limpia.jpg) : '';
       const datos = vg.datosVG(rr, limpia ? { ...limpia, b64: fotoB64, trazas: fr?.trazas } : null);
-      const extra = { tipo: 'vg', fila, vg: { carpeta: destino.carpeta, xlsx: { nombre: destino.xlsx }, datos, foto: limpia ? { nombre: destino.foto, b64: fotoB64 } : null } };
+      // la foto frontal ya va dentro del V.G.: no se manda suelta (el .jpeg/.pdf de la carpeta es la ficha AESA)
+      const extra = { tipo: 'vg', fila, vg: { carpeta: flujo.carpeta, xlsx: { nombre: flujo.xlsx }, datos, foto: null } };
       const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `VG ${destino.carpeta}`;
       const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). El V.G. y la base se llenarán solos apenas haya señal.`); };
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }
@@ -968,10 +977,10 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         ? <>Con un toque manda el PDF del formato AESA, o el PDF y el Excel del modelo Marcobre con la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
         : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
       <div className="lista-envio">
-        <button className="btn primario" onClick={() => enviarCarpeta('aesa')}><span className="ic">📄</span><span><b>PDF AESA</b><small>Formato AESA en PDF (1 hoja)</small></span></button>
+        <button className="btn primario" onClick={() => enviarCarpeta('aesa')}><span className="ic">📄</span><span><b>PDF AESA</b><small>Formato AESA en PDF: junto a su V.G. y copia en MAPEOS LUDWIG</small></span></button>
         <button className="btn primario" onClick={() => enviarCarpeta('marcobre')}><span className="ic">📦</span><span><b>Modelo Marcobre</b><small>PDF y Excel del modelo, base en Excel y fotos</small></span></button>
         {listas.flujoUrl && <button className="btn primario" onClick={enviarBD}><span className="ic">🗃️</span><span><b>BD-GEOMECÁNICA</b><small>Llena la fila del mapeo en la base de datos</small></span></button>}
-        {listas.flujoUrl && <button className="btn primario" onClick={() => enviarVG()}><span className="ic">📑</span><span><b>REPORTE BD MARCOBRE</b><small>V.G. con foto frontal en Registro de mapeos (año, mes, labor) y llena la base</small></span></button>}
+        {listas.flujoUrl && <button className="btn primario" onClick={() => enviarVG()}><span className="ic">📑</span><span><b>REPORTE BD MARCOBRE</b><small>V.G. en Registro de mapeos (año, mes, labor) y llena la base</small></span></button>}
       </div>
       {dudaLabor && <div className="aviso-envio espera" role="alert">
         <p>La labor <b>{dudaLabor.escrito}</b> no está en la base. ¿No será <b>{dudaLabor.sugerida}</b>?</p>
