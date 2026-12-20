@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import JSZip from 'jszip';
-import { celdasVG, datosVG, destinoVG, generarVG, iniciales, normalizarNombre } from './vg';
+import { celdasVG, datosVG, destinoVG, generarVG, iniciales, normalizarNombre, textoDescripcion } from './vg';
 import { reporte259 } from './export.test';
 
 const PLANTILLA = process.env.LK_PLANTILLA_VG ?? '/mnt/project-files/reporte-vg/plantilla_VG_PRIVADO.xlsx';
@@ -25,6 +25,12 @@ describe('V.G. Marcobre', () => {
   it('celdas con los datos del mapeo; la estación la pone el flujo', () => {
     const v = celdasVG({ ...reporte259(), rampa: 'Norte' as const });
     expect(v.A10).toBe(924.7); expect(v.C10).toBe(928.7); expect(v.Q10).toBeNull(); expect(v.E8).toBe('RAMPA NORTE');
+  });
+  it('describe las estructuras como la supervisión ("03 familias … y 1 falla")', () => {
+    const r = { ...reporte259(), familias: [{ abrev: 'SD', dip: 74, dipdir: 40 }, { abrev: 'SD', dip: 35, dipdir: 300 }, { abrev: 'SD', dip: 48, dipdir: 230 }, { abrev: 'F', dip: 62, dipdir: 50 }] };
+    const t = textoDescripcion(r).map(x => x.t).join('');
+    expect(t).toContain('Presenta 03 familias de discontinuidades y 1 falla:');
+    expect(t).toContain('F1: 62°/050°, Falla');
   });
   it.skipIf(!existsSync(PLANTILLA))('llena la plantilla real con foto y trazas editables', async () => {
     const r = { ...reporte259(), rampa: 'Norte' as const, familias: [{ abrev: 'SD', dip: 75, dipdir: 40 }, { abrev: 'SD', dip: 35, dipdir: 300 }, { abrev: 'F', dip: 62, dipdir: 50 }] };

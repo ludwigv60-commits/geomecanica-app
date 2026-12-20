@@ -88,8 +88,12 @@ export function estructurasVG(r: Reporte) {
 export function textoDescripcion(r: Reporte): Run[] {
   const z = zonaQueManda(r), lit = r.litologia?.[z] || r.litologia?.CORONA || r.litologia?.HI || r.litologia?.HD || '';
   const es = estructurasVG(r);
-  const nD = r.familias.filter(f => f.abrev === 'SD').length, otras = r.familias.length - nD;
-  const cab = es.length ? ` Presenta ${String(nD).padStart(2, '0')} familias de discontinuidades${otras ? ` y ${otras} estructura(s) mayor(es)` : ''}:\n` : ' Sin estructuras registradas.\n';
+  // como lo escribe la supervisión: "Presenta 03 familias de discontinuidades y 1 falla:"
+  const nD = r.familias.filter(f => f.abrev === 'SD').length;
+  const SING: Record<string, [string, string]> = { F: ['falla', 'fallas'], V: ['veta', 'vetas'], C: ['contacto', 'contactos'], A: ['aleatoria', 'aleatorias'] };
+  const otras = Object.entries(SING).map(([k, [u, v]]) => { const n = r.familias.filter(f => f.abrev === k).length; return n ? `${n} ${n === 1 ? u : v}` : ''; }).filter(Boolean);
+  const resto = otras.length ? ` y ${otras.length > 1 ? `${otras.slice(0, -1).join(', ')} y ${otras.at(-1)}` : otras[0]}` : '';
+  const cab = es.length ? ` Presenta ${String(nD).padStart(2, '0')} familias de discontinuidades${resto}:\n` : ' Sin estructuras registradas.\n';
   const runs: Run[] = [
     { t: 'Formación Geológica / Alteracion :', b: true }, { t: `${lit}\n\n` },
     { t: 'Macizo Rocoso: ', b: true }, { t: `${r.condicion ? ` ${r.condicion}` : ''}\n\n` },
