@@ -13,7 +13,6 @@ export type FilaBD = Record<string, string | number | null>;
 const DESCRIPCION: Record<string, string> = { SD: 'SD', F: 'Falla', V: 'Veta', C: 'Contacto' };
 /** Nivel de cada rampa como lo pone la base (Norte 721, Sur 798). */
 export const NIVEL: Record<string, number> = { Norte: 721, Sur: 798 };
-const TIPO_BD: Record<string, string> = { 'I/II': 'I/II', 'III-A': 'IIIA', 'III-B': 'IIIB', IV: 'IV', V: 'V' };
 
 /** Nombre de la labor como en la base: rampas "RP Norte"/"RP Sur"; cámaras con su nombre. */
 export function laborBD(r: Reporte): string {
@@ -38,7 +37,8 @@ export function filaBD(r: Reporte): FilaBD {
     'Empresa': 'AESA',
     'Zona': rp || null,
     'Labor': laborBD(r),
-    'Estación': /^\d+$/.test(r.correlativo?.trim() ?? '') ? Number(r.correlativo) : (r.correlativo || null),
+    // 'Estación' y 'PROYECTADO SYSTRA' los pone el script en la base: Estación = la siguiente de esa labor;
+    // PROYECTADO = tipo de roca que Systra proyecta para ese PK (tabla privada, no va en el código público).
     'Turno': r.turno || null,
     'Supervisor Geomecanico': r.supervisor || null,
     'Nivel': rp ? NIVEL[rp] ?? null : null,
@@ -61,7 +61,6 @@ export function filaBD(r: Reporte): FilaBD {
     'Número de alteración (Ja)': num(q.ja),
     'Número de agua subterránea (Jw)': num(q.jw),
     'Factor de reducción de esfuerzos (SRF)': num(q.srf),
-    'PROYECTADO SYSTRA': r.tipoGeologo ? TIPO_BD[r.tipoGeologo] ?? r.tipoGeologo : null,
     'LLENADO': 'APLICATIVO',
   };
   // estructuras: hasta 5, cada una con buzamiento, dirección de buzamiento y su abreviatura
