@@ -876,8 +876,6 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     try {
       const od = await import('../export/onedrive'), { filaBD } = await import('../export/bdGeo'), vg = await import('../export/vg');
       const { leerConfig } = await import('../store');
-      const plantilla = await leerConfig<ArrayBuffer>('plantilla:vg').catch(() => undefined);
-      if (!plantilla) { setMsgE('❌ Falta la plantilla V.G. en este celular: cargue de nuevo el paquete de datos de Justa (justa_datos.json) en ⚙️.'); return; }
       if (pk(r.desde ?? '') == null) { setMsgE('Falta el PK "Desde" del mapeo: sin él no se puede ubicar la fila en la base.'); return; }
       // ¿la labor escrita es conocida? (BD importada + listas). Si se parece a otra, solo se avisa.
       if (!carpetaLabor && esCamara(r)) {
@@ -893,8 +891,10 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsgE('Preparando el V.G. con la foto frontal…');
       const fr = (r.fotos ?? []).find(f => f.zona === 'FRENTE');
       const limpia = fr ? await (await import('../export/imagenes')).fotoLimpia(fr) : null;
-      const xlsx = await vg.generarVG(rr, plantilla, limpia ? { ...limpia, trazas: fr?.trazas } : null);
-      const extra = { tipo: 'vg', fila, vg: { carpeta: destino.carpeta, xlsx: { nombre: destino.xlsx, b64: od.base64(xlsx) }, foto: limpia ? { nombre: destino.foto, b64: od.base64(limpia.jpg) } : null } };
+      // la plantilla V.G. está en SharePoint (_SISTEMA LK): el flujo la copia y la llena con estos datos
+      const fotoB64 = limpia ? od.base64(limpia.jpg) : '';
+      const datos = vg.datosVG(rr, limpia ? { ...limpia, b64: fotoB64, trazas: fr?.trazas } : null);
+      const extra = { tipo: 'vg', fila, vg: { carpeta: destino.carpeta, xlsx: { nombre: destino.xlsx }, datos, foto: limpia ? { nombre: destino.foto, b64: fotoB64 } : null } };
       const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `VG ${destino.carpeta}`;
       const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). El V.G. y la base se llenarán solos apenas haya señal.`); };
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }

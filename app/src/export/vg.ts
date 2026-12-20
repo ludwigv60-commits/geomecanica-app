@@ -241,3 +241,36 @@ export async function generarVG(r: Reporte, plantilla: ArrayBuffer | Uint8Array,
   }
   return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
+
+// ---------- V.G. armado en SharePoint (cuando el celular no tiene la plantilla) ----------
+export interface DatosVG {
+  celdas: Record<string, number | string | null>;
+  foto: { b64: string; w: number; h: number } | null;
+  lineas: { x1: number; y1: number; x2: number; y2: number; color: string; nombre: string }[];
+  rotulos: { x: number; y: number; ang: number; texto: string }[];
+}
+
+/** Lo mismo que generarVG pero como datos: el flujo copia la plantilla de SharePoint y el script la llena
+ *  (celdas, foto frontal y trazas como líneas de Excel que se pueden mover o borrar). Coordenadas de 0 a 1 sobre la foto. */
+export function datosVG(r: Reporte, foto?: (FotoVG & { b64: string }) | null): DatosVG {
+  const celdas: Record<string, number | string | null> = {};
+  for (const [ref, v] of Object.entries(celdasVG(r))) celdas[ref] = Array.isArray(v) ? v.map(x => x.t).join('') : v;
+  const out: DatosVG = { celdas, foto: foto ? { b64: foto.b64, w: foto.w, h: foto.h } : null, lineas: [], rotulos: [] };
+  const t = foto?.trazas;
+  if (!foto || !t?.segmentos.length) return out;
+  const nx = (x: number) => Math.round(x / t.w * 10000) / 10000, ny = (y: number) => Math.round(y / t.h * 10000) / 10000;
+  const segs = alargar(t.segmentos, t.w, t.h);
+  const nombres = etiquetas(r.familias);
+  for (const s of segs) {
+    const pts = s.pts && s.pts.length > 1 ? s.pts : [[s.x1, s.y1], [s.x2, s.y2]] as [number, number][];
+    const paso = Math.max(1, Math.ceil((pts.length - 1) / 12));
+    const color = '#' + hex(colorFamilia(r.familias, s.familia));
+    const nombre = nombres[s.familia]?.texto.split(':')[0] ?? '';
+    for (let i = 0; i < pts.length - 1; i += paso) {
+      const [a, b] = [pts[i]!, pts[Math.min(pts.length - 1, i + paso)]!];
+      out.lineas.push({ x1: nx(a[0]), y1: ny(a[1]), x2: nx(b[0]), y2: ny(b[1]), color, nombre });
+    }
+  }
+  for (const ro of rotulos(segs)) out.rotulos.push({ x: nx(ro.x), y: ny(ro.y), ang: Math.round(ro.ang), texto: nombres[ro.familia]?.texto ?? '' });
+  return out;
+}

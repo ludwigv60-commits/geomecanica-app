@@ -16,7 +16,49 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     const h = workbook.getWorksheet("Hoja1");
     if (!h) return "ERROR: el V.G. no tiene Hoja1";
     h.getRange("Q10").setValue(Number(fila["_ponerEstacion"]));
-    return "OK: estación " + fila["_ponerEstacion"] + " en Q10";
+    const vg = (JSON.parse(filaJson) as { vg?: DatosVG }).vg;
+    if (!vg) return "OK: estación " + fila["_ponerEstacion"] + " en Q10";
+    // V.G. armado aquí con la plantilla de SharePoint (el celular no tiene la plantilla): celdas, foto frontal y trazas editables
+    const celdas = vg.celdas || {};
+    for (const ref of Object.keys(celdas)) {
+      const v = celdas[ref];
+      h.getRange(ref).setValue(v == null ? "" : v);
+    }
+    let n = 0;
+    if (vg.foto) {
+      const caja = h.getRange("A62:I75");
+      const X0 = caja.getLeft(), Y0 = caja.getTop(), CW = caja.getWidth(), CH = caja.getHeight(), m = 4;
+      const k = Math.min((CW - 2 * m) / vg.foto.w, (CH - 2 * m) / vg.foto.h);
+      const W = vg.foto.w * k, H = vg.foto.h * k, fx = X0 + (CW - W) / 2, fy = Y0 + (CH - H) / 2;
+      const img = h.addImage(vg.foto.b64);
+      img.setName("Foto frontal");
+      img.setLockAspectRatio(false);
+      img.setLeft(fx); img.setTop(fy); img.setWidth(W); img.setHeight(H);
+      for (const l of (vg.lineas || [])) {
+        const ln = h.addLine(fx + l.x1 * W, fy + l.y1 * H, fx + l.x2 * W, fy + l.y2 * H, ExcelScript.ConnectorType.straight);
+        ln.setName("Traza " + l.nombre);
+        ln.getLineFormat().setColor(l.color);
+        ln.getLineFormat().setWeight(3);
+        n++;
+      }
+      for (const r of (vg.rotulos || [])) {
+        const bw = 81, bh = 23;
+        const tb = h.addTextBox(r.texto);
+        tb.setName("Rótulo " + r.texto.split(":")[0]);
+        tb.setLeft(fx + r.x * W - bw / 2); tb.setTop(fy + r.y * H - bh / 2); tb.setWidth(bw); tb.setHeight(bh);
+        tb.setRotation(((r.ang % 360) + 360) % 360);
+        tb.getFill().setSolidColor("#FFFFFF");
+        tb.getLineFormat().setColor("#7F7F7F");
+        tb.getLineFormat().setWeight(0.75);
+        const tf = tb.getTextFrame();
+        tf.setHorizontalAlignment(ExcelScript.ShapeTextHorizontalAlignment.center);
+        tf.setVerticalAlignment(ExcelScript.ShapeTextVerticalAlignment.middle);
+        tf.setLeftMargin(2); tf.setRightMargin(2); tf.setTopMargin(1); tf.setBottomMargin(1);
+        const f = tf.getTextRange().getFont();
+        f.setBold(true); f.setSize(11); f.setColor("#000000"); f.setName("Calibri");
+      }
+    }
+    return "OK: V.G. lleno, estación " + fila["_ponerEstacion"] + ", " + n + " trazas";
   }
   const t = workbook.getTable("BDMAPEO");
   if (!t) return "ERROR: no existe la tabla BDMAPEO";
@@ -97,4 +139,12 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   }
   const filaHoja = cuerpo.getCell(i, 0).getRowIndex() + 1;
   return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]}, estación ${fila["Estación"]}, Systra ${fila["PROYECTADO SYSTRA"] ?? "-"}) EST=${fila["Estación"]}`;
+}
+
+// Datos del V.G. que manda la app cuando el celular no tiene la plantilla (coordenadas de 0 a 1 sobre la foto)
+interface DatosVG {
+  celdas?: { [ref: string]: string | number | null };
+  foto?: { b64: string; w: number; h: number } | null;
+  lineas?: { x1: number; y1: number; x2: number; y2: number; color: string; nombre: string }[];
+  rotulos?: { x: number; y: number; ang: number; texto: string }[];
 }
