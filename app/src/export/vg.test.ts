@@ -55,4 +55,13 @@ describe('V.G. Marcobre', () => {
     expect(d.rotulos.map(x => x.texto.split(':')[0])).toEqual(expect.arrayContaining(['D1', 'F1']));
     expect(datosVG(r, null).foto).toBeNull();
   });
+  it('como los V.G. llenados a mano: juntas x/y/z, RQD por Jv y PK de cobertura de la cámara', () => {
+    const v = celdasVG({ ...reporte259(), rampa: 'Norte' as const, jv: 20 });
+    expect([v.Q11, v.Q12, v.Q13]).toEqual([7, 7, 6]); expect(v.C17).toBe(49);
+    expect(v.E10).toBeUndefined();
+    const w = celdasVG({ ...reporte259(), rampa: 'Sur' as const, labor: 'CMA 700 SW', tipoLabor: 'CAMARA' as const, desde: '9.6', hasta: '14', pkRampa: '1112.3', jv: 22 });
+    expect([w.Q11, w.Q12, w.Q13]).toEqual([8, 7, 7]); expect(w.C17).toBe(42.4);
+    expect(w.A10).toBe(9.6); expect(w.E10).toBe(1112.3); expect(w.F10).toBe(1112.3);
+    expect(datosVG({ ...reporte259(), rampa: 'Sur' as const }, null).rampa).toBe('Sur');
+  });
 });

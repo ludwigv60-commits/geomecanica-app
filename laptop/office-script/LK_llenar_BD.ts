@@ -24,6 +24,15 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
       const v = celdas[ref];
       if (ref !== "Q10") h.getRange(ref).setValue(v == null ? "" : v);
     }
+    // Rampa Sur (y sus cámaras): la hoja coberturas calcula la columna B con la fórmula de la rampa Sur, como en los V.G. de Sur
+    if (vg.rampa === "Sur") {
+      const cob = workbook.getWorksheet("coberturas");
+      if (cob) {
+        cob.getRange("B2:B10").setValue(0);
+        cob.getRange("B11").setFormulaR1C1("=+R1C8*SIN(6.84*PI()/180)");
+        cob.getRange("B12:B14501").setFormulaR1C1("=+(R1C8+RC[-1]-R11C7)*SIN(6.84*PI()/180)");
+      }
+    }
     let n = 0;
     if (vg.foto) {
       const caja = h.getRange("A62:I75");
@@ -173,6 +182,7 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
 
 // Datos del V.G. que manda la app cuando el celular no tiene la plantilla (coordenadas de 0 a 1 sobre la foto)
 interface DatosVG {
+  rampa?: string;
   celdas?: { [ref: string]: string | number | null };
   foto?: { b64: string; w: number; h: number } | null;
   lineas?: { x1: number; y1: number; x2: number; y2: number; color: string; nombre: string }[];
