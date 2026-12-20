@@ -865,6 +865,45 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsgE(`✅ ENVIADO a la base: ${nombreLabor(r)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.${fila['_rampa'] && r.tipoLabor === 'CAMARA' && fila['_pkRampa'] == null ? ' Ojo: falta el PK de la rampa en el empalme; sin él el tipo proyectado de Systra queda en blanco.' : ''}`);
     } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO a la base: ${(e as Error).message} Vuelva a tocar BD-GEOMECÁNICA.`); }
   };
+  /** Aviso "¿no será…?" cuando la labor escrita no es conocida pero se parece a una (el usuario decide). */
+  const [dudaLabor, setDudaLabor] = useState<{ escrito: string; sugerida: string } | null>(null);
+  const confirmadas = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem('lk-labores-confirmadas') ?? '{}'); } catch { return {}; } };
+  /** REPORTE BD MARCOBRE: llena la fila de la BD y el V.G. de la supervisión; el flujo lo guarda en Registro de mapeos/año/mes/labor
+   *  con el número de estación que le da la BD (mismo número en los dos). carpetaLabor = la que el usuario eligió en el aviso. */
+  const enviarVG = async (carpetaLabor?: string) => {
+    setListo(null); setListoVarios(null); setDudaLabor(null);
+    if (!listas.flujoUrl) { setMsgE('Para enviar el V.G. hace falta la dirección del envío (Power Automate) en ⚙️.'); return; }
+    try {
+      const od = await import('../export/onedrive'), { filaBD } = await import('../export/bdGeo'), vg = await import('../export/vg');
+      const { leerConfig } = await import('../store');
+      const plantilla = await leerConfig<ArrayBuffer>('plantilla:vg').catch(() => undefined);
+      if (!plantilla) { setMsgE('❌ Falta la plantilla V.G. en este celular: cargue de nuevo el paquete de datos de Justa (justa_datos.json) en ⚙️.'); return; }
+      if (pk(r.desde ?? '') == null) { setMsgE('Falta el PK "Desde" del mapeo: sin él no se puede ubicar la fila en la base.'); return; }
+      // ¿la labor escrita es conocida? (BD importada + listas). Si se parece a otra, solo se avisa.
+      if (!carpetaLabor && esCamara(r)) {
+        const hist = (await leerConfig<Reporte[]>('historialBD').catch(() => undefined)) ?? [];
+        const { sugerirLabor } = await import('../core/labores');
+        const sug = sugerirLabor(r.labor, [...hist.map(h => h.labor), ...listas.labores]);
+        const n = vg.normalizarNombre(r.labor);
+        if (sug && confirmadas()[n] == null) { setDudaLabor({ escrito: n, sugerida: sug }); setMsgE(null); return; }
+        if (sug && confirmadas()[n]) carpetaLabor = confirmadas()[n];
+      }
+      const rr = carpetaLabor ? { ...r, labor: carpetaLabor } : r;
+      const fila = filaBD(rr), destino = vg.destinoVG(rr);
+      setMsgE('Preparando el V.G. con la foto frontal…');
+      const fr = (r.fotos ?? []).find(f => f.zona === 'FRENTE');
+      const limpia = fr ? await (await import('../export/imagenes')).fotoLimpia(fr) : null;
+      const xlsx = await vg.generarVG(rr, plantilla, limpia ? { ...limpia, trazas: fr?.trazas } : null);
+      const extra = { tipo: 'vg', fila, vg: { carpeta: destino.carpeta, xlsx: { nombre: destino.xlsx, b64: od.base64(xlsx) }, foto: limpia ? { nombre: destino.foto, b64: od.base64(limpia.jpg) } : null } };
+      const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `VG ${destino.carpeta}`;
+      const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). El V.G. y la base se llenarán solos apenas haya señal.`); };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }
+      setMsgE('Enviando el V.G. y la fila de la base…');
+      try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
+      catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
+      setMsgE(`✅ ENVIADO el V.G. a ${destino.carpeta.replace(/^5\. Mapeos\//, '')} y la fila a la base. El número de estación es el siguiente de la BD (el mismo en los dos). Llega en uno o dos minutos.${fr ? '' : ' Ojo: el mapeo no tiene foto del frente; el V.G. va sin foto.'}`);
+    } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO del V.G.: ${(e as Error).message} Vuelva a tocar REPORTE BD MARCOBRE.`); }
+  };
   const bajar = async (tipo: 'xlsx' | 'pdf', modelo = false) => {
     setMsg('Generando…'); setListo(null);
     try {
@@ -918,8 +957,16 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         <button className="btn primario" onClick={() => enviarCarpeta('aesa')} title="PDF del formato AESA">📄 PDF AESA</button>
         <button className="btn primario" onClick={() => enviarCarpeta('marcobre')} title="Modelo Marcobre, base de datos y fotos">📦 Marcobre</button>
         {listas.flujoUrl && <button className="btn primario" onClick={enviarBD} title="Llena la fila del mapeo en BD_Mapeos_Geomecanicos">🗃️ BD-GEOMECÁNICA</button>}
+        {listas.flujoUrl && <button className="btn primario" onClick={() => enviarVG()} title="Llena el V.G. de Marcobre y la BD, y lo guarda en Registro de mapeos por año, mes y labor">📑 REPORTE BD MARCOBRE</button>}
       </div>
-      <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). BD-GEOMECÁNICA llena la fila del mapeo en la base. Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
+      {dudaLabor && <div className="aviso-envio espera" role="alert">
+        <p>La labor <b>{dudaLabor.escrito}</b> no está en la base. ¿No será <b>{dudaLabor.sugerida}</b>?</p>
+        <div className="fila-envio">
+          <button className="btn" onClick={() => { const c = confirmadas(); c[dudaLabor.escrito] = dudaLabor.sugerida; localStorage.setItem('lk-labores-confirmadas', JSON.stringify(c)); void enviarVG(dudaLabor.sugerida); }}>Sí, es {dudaLabor.sugerida}</button>
+          <button className="btn" onClick={() => { const c = confirmadas(); c[dudaLabor.escrito] = ''; localStorage.setItem('lk-labores-confirmadas', JSON.stringify(c)); void enviarVG(dudaLabor.escrito); }}>No, es nueva: {dudaLabor.escrito}</button>
+        </div>
+      </div>}
+      <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). BD-GEOMECÁNICA llena la fila del mapeo en la base. REPORTE BD MARCOBRE llena el V.G. de Marcobre con la foto frontal y la base, y lo guarda en Registro de mapeos por año, mes y labor. Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
       {msgE && <p className={`aviso-envio ${/^✅/.test(msgE) ? 'ok' : /^(❌|⚠️)/.test(msgE) ? 'mal' : /^📥/.test(msgE) ? 'espera' : ''}`} role="status">{msgE}</p>}
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);

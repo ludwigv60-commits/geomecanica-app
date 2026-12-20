@@ -14,7 +14,7 @@ export const LOTE = 12 * 1048576;
 export const esFlujo = (url: string) => /^https:\/\/[^/]+\.(powerplatform\.com|logic\.azure\.com)(:\d+)?\//i.test(url.trim());
 export interface ArchivoEnvio { datos: Uint8Array; nombre: string; tipo: string }
 
-function base64(d: Uint8Array): string {
+export function base64(d: Uint8Array): string {
   let s = '';
   for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode(...d.subarray(i, i + 0x8000));
   return btoa(s);

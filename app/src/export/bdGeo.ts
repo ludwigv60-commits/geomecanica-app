@@ -21,7 +21,7 @@ export function laborBD(r: Reporte): string {
   return (r.labor || '').trim();
 }
 /** Zona que manda: la de menor RMR (si empatan, la corona). */
-function zonaQueManda(r: Reporte): Zona {
+export function zonaQueManda(r: Reporte): Zona {
   const c = calcular(r).zonas, orden: Zona[] = ['CORONA', 'HI', 'HD'];
   return orden.reduce((m, z) => ((c[z].total ?? 999) < (c[m].total ?? 999) ? z : m), 'CORONA' as Zona);
 }

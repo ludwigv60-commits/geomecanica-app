@@ -124,3 +124,16 @@ export async function fotoConTrazas(r: Reporte, f: FotoZona, maxLado = 1600): Pr
   const b = await new Promise<Blob | null>(ok => cv.toBlob(ok, 'image/jpeg', 0.95));
   return b ? new Uint8Array(await b.arrayBuffer()) : null;
 }
+
+/** Foto LIMPIA (sin trazas) como JPEG, con su tamaño: para el V.G., donde las trazas van como dibujos editables de Excel. */
+export async function fotoLimpia(f: FotoZona, maxLado = 1600): Promise<{ jpg: Uint8Array; w: number; h: number } | null> {
+  const img = await new Promise<HTMLImageElement | null>(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = f.data; });
+  if (!img) return null;
+  const k = Math.min(1, maxLado / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+  const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const ctx = cv.getContext('2d'); if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, w, h);
+  const b = await new Promise<Blob | null>(ok => cv.toBlob(ok, 'image/jpeg', 0.92));
+  return b ? { jpg: new Uint8Array(await b.arrayBuffer()), w, h } : null;
+}

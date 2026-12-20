@@ -11,6 +11,13 @@ const SYSTRA: { [rampa: string]: [number, number, string][] } = {}; /*SYSTRA*/
 
 function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   const fila = JSON.parse(filaJson) as { [k: string]: string | number | null };
+  // V.G. recién creado por el flujo: solo poner la estación (la misma de la BD) en la celda Q10 de Hoja1
+  if (fila["_ponerEstacion"] != null) {
+    const h = workbook.getWorksheet("Hoja1");
+    if (!h) return "ERROR: el V.G. no tiene Hoja1";
+    h.getRange("Q10").setValue(Number(fila["_ponerEstacion"]));
+    return "OK: estación " + fila["_ponerEstacion"] + " en Q10";
+  }
   const t = workbook.getTable("BDMAPEO");
   if (!t) return "ERROR: no existe la tabla BDMAPEO";
   const limpiar = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -89,5 +96,5 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     if (h === "Fecha" && typeof v === "number") celda.setNumberFormat("dd/mm/yyyy"); // la fila vacía viene en General
   }
   const filaHoja = cuerpo.getCell(i, 0).getRowIndex() + 1;
-  return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]}, estación ${fila["Estación"]}, Systra ${fila["PROYECTADO SYSTRA"] ?? "-"})`;
+  return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]}, estación ${fila["Estación"]}, Systra ${fila["PROYECTADO SYSTRA"] ?? "-"}) EST=${fila["Estación"]}`;
 }
