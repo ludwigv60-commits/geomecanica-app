@@ -827,7 +827,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar(grupos ?? od.lotes(p.archivos), 'sin conexión'); return; }
     try {
       const n = await od.enviarACarpeta(urlCarpeta!, carpeta, p.titulo, p.archivos, setMsgE, grupos);
-      setMsgE(`✅ Enviado a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos.`);
+      setMsgE(`✅ ENVIADO a la carpeta ${carpeta}: ${p.resumen}. ${n > 1 ? `Salió en ${n} partes. ` : ''}Llega a la carpeta en unos minutos.`);
     } catch (e) {
       if (e instanceof od.PuenteAntiguo) {
         setMsgE('El puente de Google aún no está actualizado para enviar a la carpeta. Mientras tanto se abre el menú Compartir.');
@@ -836,7 +836,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         return;
       }
       if (e instanceof od.EnvioIncompleto) { await guardar(e.faltan, 'se cortó la señal'); return; }
-      setMsgE(`⚠️ No se pudo enviar: ${(e as Error).message}`);
+      setMsgE(`❌ FALLÓ EL ENVÍO: ${(e as Error).message} Vuelva a tocar el botón.`);
     }
   };
   const enviarCarpeta = async (cual: 'aesa' | 'marcobre' = 'marcobre') => {
@@ -847,7 +847,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       const res = await entregarVarios(p.archivos, p.raiz);
       if (res === 'tocar') { setListoVarios({ archivos: p.archivos, carpeta: p.raiz, resumen: p.resumen }); setMsgE(`Listo: ${p.resumen}. Toque el botón para enviarlos.`); return; }
       setMsgE(`${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${p.resumen}.${res === 'compartido' ? ' En el menú elija OneDrive y la carpeta MAPEOS.' : ''}`);
-    } catch (e) { setMsgE(`No se pudo preparar el envío: ${(e as Error).message ?? String(e)}`); }
+    } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO: no se pudo preparar (${(e as Error).message ?? String(e)}).`); }
   };
   /** BD-GEOMECÁNICA: manda solo la fila del mapeo; el flujo la escribe en la tabla BDMAPEO (misma labor + PK = reemplaza). */
   const enviarBD = async () => {
@@ -862,8 +862,8 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsgE('Enviando a la base de datos…');
       try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
       catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
-      setMsgE(`✅ Enviado a la base: ${nombreLabor(r)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.`);
-    } catch (e) { setMsgE(`⚠️ No se pudo llenar la base: ${(e as Error).message}`); }
+      setMsgE(`✅ ENVIADO a la base: ${nombreLabor(r)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.`);
+    } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO a la base: ${(e as Error).message} Vuelva a tocar BD-GEOMECÁNICA.`); }
   };
   const bajar = async (tipo: 'xlsx' | 'pdf', modelo = false) => {
     setMsg('Generando…'); setListo(null);
@@ -920,7 +920,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         {listas.flujoUrl && <button className="btn primario" onClick={enviarBD} title="Llena la fila del mapeo en BD_Mapeos_Geomecanicos">🗃️ BD-GEOMECÁNICA</button>}
       </div>
       <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). BD-GEOMECÁNICA llena la fila del mapeo en la base. Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
-      {msgE && <p className="tenue" role="status">{msgE}</p>}
+      {msgE && <p className={`aviso-envio ${/^✅/.test(msgE) ? 'ok' : /^(❌|⚠️)/.test(msgE) ? 'mal' : /^📥/.test(msgE) ? 'espera' : ''}`} role="status">{msgE}</p>}
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);
         setListoVarios(null); setMsgE(res === 'tocar' ? 'El celular no abrió el menú. Vuelva a tocar Enviar.' : `${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${x.resumen}`);
