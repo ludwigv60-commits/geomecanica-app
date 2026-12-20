@@ -10,7 +10,7 @@ describe('BD-GEOMECÁNICA', () => {
     expect(f['Progresiva - Desde']).toBe(924.7); expect(f['Progresiva - Hasta']).toBe(928.7);
     expect([f['Buzamiento (Familia 1)'], f['/D. Buz (Familia 1)'], f['Descripcion (Familia 1)']]).toEqual([75, 40, 'SD']);
     expect(f['Descripcion (Familia 2)']).toBe('Falla');
-    expect(f['LLENADO']).toBe('APLICATIVO'); expect(f['Estación']).toBe(259);
+    expect(f['LLENADO']).toBe('APLICATIVO'); expect(f['Estación']).toBeUndefined(); expect(f['PROYECTADO SYSTRA']).toBeUndefined();
   });
   it('cámara: con su nombre', () => {
     expect(laborBD({ ...reporte259(), labor: 'CMA 579 SE', tipoLabor: 'CAMARA', rampa: 'Norte' })).toBe('CMA 579 SE');

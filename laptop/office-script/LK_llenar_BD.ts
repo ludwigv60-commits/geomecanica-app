@@ -5,6 +5,10 @@
 //  - si no, usa la primera fila vacía de la tabla (sin Fecha) y respeta Item y las fórmulas ya puestas;
 //  - solo escribe las columnas de dato; las de fórmula las calcula el Excel;
 //  - columna LLENADO = "APLICATIVO" (se crea sola la primera vez) para saber de dónde vino y poder borrarla.
+// Zonificación de Systra (Estudio geomecánico de Rampas y Chimeneas, Tablas 36 y 39): [PK inicio, PK fin, tipo].
+// En el repositorio público va VACÍA: la tabla real se inserta solo en la copia privada que se sube a SharePoint.
+const SYSTRA: { [rampa: string]: [number, number, string][] } = {}; /*SYSTRA*/
+
 function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   const fila = JSON.parse(filaJson) as { [k: string]: string | number | null };
   const t = workbook.getTable("BDMAPEO");
@@ -30,6 +34,25 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     for (let k = 0; k < vals.length; k++) { if (vals[k][iF] === "" || vals[k][iF] === null) { i = k; break; } }
   }
   if (i < 0) { t.addRow(-1); i = vals.length; accion = "agregada al final"; }
+  // Estación: correlativo por labor. Al reemplazar se conserva el de la fila; si es nueva (o estaba vacía) = mayor de esa labor + 1.
+  const iE = col("Estación");
+  if (iE >= 0) {
+    const actual = accion === "reemplazada" ? vals[i][iE] : "";
+    if (actual !== "" && actual !== null) fila["Estación"] = Number(actual);
+    else {
+      let max = 0;
+      for (let k = 0; k < vals.length; k++) if (k !== i && lab(vals[k][iL]) === lab(fila["Labor"])) { const n = Number(vals[k][iE]); if (Number.isFinite(n) && n > max) max = n; }
+      fila["Estación"] = max + 1;
+    }
+  }
+  // PROYECTADO SYSTRA: tipo de roca que Systra proyecta para el PK inicial (solo rampas Norte y Sur).
+  const rp = /^RP\s+(NORTE|SUR)$/.exec(lab(fila["Labor"]));
+  const pkD = Number(fila["Progresiva - Desde"]);
+  if (rp && Number.isFinite(pkD)) {
+    const tramos = SYSTRA[rp[1] === "NORTE" ? "Norte" : "Sur"] || [];
+    const tr = tramos.find(x => pkD >= x[0] && pkD < x[1]);
+    if (tr) fila["PROYECTADO SYSTRA"] = tr[2];
+  }
   // al reemplazar, primero se vacían las estructuras anteriores (pudo tener más familias)
   for (let n = 1; n <= 5; n++) {
     for (const h of [`Buzamiento (Familia ${n})`, `/D. Buz (Familia ${n})`, `Descripcion (Familia ${n})`]) {
@@ -48,5 +71,5 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     if (h === "Fecha" && typeof v === "number") celda.setNumberFormat("dd/mm/yyyy"); // la fila vacía viene en General
   }
   const filaHoja = cuerpo.getCell(i, 0).getRowIndex() + 1;
-  return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]})`;
+  return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]}, estación ${fila["Estación"]}, Systra ${fila["PROYECTADO SYSTRA"] ?? "-"})`;
 }
