@@ -75,9 +75,19 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   const lab = (s: unknown) => String(s ?? "").toUpperCase().replace(/[\s_\-]+/g, " ").trim();
   // Misma labor aunque se escriba distinto: "CMC 702" = "CMC 702 SW" = "CMC-702SW" (se compara tipo + número de la cámara).
   const partes = (s: unknown) => {
-    const t = lab(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(CAMARA|CAM)\b/g, " ");
-    const m = /\b([A-Z]{2,4})?\s*(\d{3,4})\s*(NE|NW|SE|SW|NO|SO)?\b/.exec(t);
-    return m ? { tipo: m[1] || "", num: m[2], ori: (m[3] || "").replace("NO", "NW").replace("SO", "SW") } : null;
+    // misma regla que la app (core/labores.ts): "Cámara C 702", "CM-C 702", "cmc702sw", "CAM. C 702 suroeste" → CMC 702 SW
+    const t = String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[._\-/\\,]+/g, " ")
+      .replace(/([A-Z])(\d)/g, "$1 $2").replace(/(\d)([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim()
+      .replace(/\bSUR ?OESTE\b/g, "SW").replace(/\bSUR ?ESTE\b/g, "SE").replace(/\bNOR ?OESTE\b/g, "NW").replace(/\bNOR ?ESTE\b/g, "NE")
+      .replace(/\b(?:CAMARA|CAMRA|CAMAR|CAMA|CAM|CMR)\s([A-F])\b/g, "CM$1").replace(/\bCM\s([A-F])\b/g, "CM$1")
+      .replace(/\b(?:CRUCERO|CRUC|CRU)\s([A-F])\b/g, "CR$1").replace(/\bCR\s([A-F])\b/g, "CR$1")
+      .replace(/\b(?:CAMARA|CAMRA|CAMAR|CAMA|CAM|CMR|CRUCERO|LABOR)\b/g, " ")
+      .replace(/\bNO\b/g, "NW").replace(/\bSO\b/g, "SW").replace(/\s+/g, " ").trim();
+    if (/\b(NORTE|SUR)\b/.test(t)) return null; // rampas: por su nombre
+    const m = /(?:^|\s)([A-Z]{2,4})?\s?(\d{3,4})(?:\s(NE|NW|SE|SW))?\b/.exec(t);
+    if (!m) return null;
+    const tipo = m[1] && !/^(CM|CR)$/.test(m[1]) ? m[1] : "";
+    return { tipo, num: m[2], ori: m[3] || "" };
   };
   const mismaLabor = (a: unknown, b: unknown) => {
     if (lab(a) === lab(b)) return true;
