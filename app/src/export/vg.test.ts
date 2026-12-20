@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import JSZip from 'jszip';
+import { celdasVG, destinoVG, generarVG, iniciales, normalizarNombre } from './vg';
+import { reporte259 } from './export.test';
+
+const PLANTILLA = process.env.LK_PLANTILLA_VG ?? '/mnt/project-files/reporte-vg/plantilla_VG_PRIVADO.xlsx';
+
+describe('V.G. Marcobre', () => {
+  it('nombres y carpeta como en Registro de mapeos', () => {
+    const r = { ...reporte259(), rampa: 'Norte' as const, fecha: '2026-12-16', turno: 'Día' as const };
+    const d = destinoVG(r);
+    expect(d.carpeta).toBe('5. Mapeos/Registro de mapeos/2026/12. Diciembre/RAMPA NORTE');
+    expect(d.xlsx).toBe('V.G. RP NORTE  16_12_2026,  Turno Dia {N}.xlsx');
+    expect(d.foto).toBe('RP NORTE  16_12_2026,  Turno Dia {N}.jpeg');
+    const c = destinoVG({ ...r, labor: 'cma-579se', tipoLabor: 'CAMARA', fecha: '2026-09-03', turno: 'Noche' });
+    expect(c.carpeta).toBe('5. Mapeos/Registro de mapeos/2026/09. Setiembre/CMA 579 SE');
+    expect(c.xlsx).toBe('V.G. CMA 579 SE  03_09_2026,  Turno Noche {N}.xlsx');
+  });
+  it('limpia lo escrito sin cambiar la labor', () => {
+    expect(normalizarNombre(' Cámara 587 ')).toBe('CAMARA 587');
+    expect(normalizarNombre('CMC587NE')).toBe('CMC 587 NE');
+    expect(iniciales('Kenyu Prudencio')).toBe('KP'); expect(iniciales('Luis Campos (Systra)')).toBe('LC');
+  });
+  it('celdas con los datos del mapeo; la estación la pone el flujo', () => {
+    const v = celdasVG({ ...reporte259(), rampa: 'Norte' as const });
+    expect(v.A10).toBe(924.7); expect(v.C10).toBe(928.7); expect(v.Q10).toBeNull(); expect(v.E8).toBe('RAMPA NORTE');
+  });
+  it.skipIf(!existsSync(PLANTILLA))('llena la plantilla real con foto y trazas editables', async () => {
+    const r = { ...reporte259(), rampa: 'Norte' as const, familias: [{ abrev: 'SD', dip: 75, dipdir: 40 }, { abrev: 'SD', dip: 35, dipdir: 300 }, { abrev: 'F', dip: 62, dipdir: 50 }] };
+    const jpg = new Uint8Array(readFileSync('/tmp/vg/foto.jpg'));
+    const trazas = { w: 1600, h: 1200, segmentos: [
+      { x1: 300, y1: 100, x2: 900, y2: 1100, ang: 0, largo: 1100, familia: 0 },
+      { x1: 200, y1: 900, x2: 1400, y2: 700, ang: 0, largo: 1200, familia: 1 },
+      { x1: 1100, y1: 50, x2: 1500, y2: 1150, ang: 0, largo: 1150, familia: 2 }] };
+    const out = await generarVG(r, readFileSync(PLANTILLA), { jpg, w: 1600, h: 1200, trazas });
+    writeFileSync('/tmp/vg/salida.xlsx', out);
+    const z = await JSZip.loadAsync(out);
+    const d = await z.file('xl/drawings/drawing1.xml')!.async('string');
+    expect(d.match(/name="Traza /g)!.length).toBe(3);
+    expect(d).toContain('textlink="Hoja4!A4"'); expect(d).toContain('textlink="Hoja4!A18"');
+    expect(z.file('xl/calcChain.xml')).toBeNull();
+  });
+});

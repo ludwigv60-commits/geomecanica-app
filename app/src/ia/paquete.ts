@@ -44,9 +44,9 @@ async function cargarBuffer(b: ArrayBuffer, nombre: string): Promise<string> {
   if (!b.byteLength) throw new Error('el archivo está vacío. Descárguelo de nuevo.');
   const ini = inicio(b);
   if (ini[0] === 0x7b /* { */) {
-    let p: { tipo?: string; historial?: Reporte[]; modelo?: string };
+    let p: { tipo?: string; historial?: Reporte[]; modelo?: string; plantillaVG?: string };
     try { p = JSON.parse(new TextDecoder().decode(b).replace(/^\uFEFF/, '')); }
-    catch { throw new Error(`el archivo .json está incompleto (${(b.byteLength / 1e6).toFixed(1)} MB; debe pesar unos 6 MB). Descárguelo de nuevo y espere a que termine.`); }
+    catch { throw new Error(`el archivo .json está incompleto (${(b.byteLength / 1e6).toFixed(1)} MB; debe pesar unos 7 MB). Descárguelo de nuevo y espere a que termine.`); }
     if (p.tipo !== 'paquete-justa' || !Array.isArray(p.historial)) throw new Error('el archivo .json no es un paquete de datos de la app (justa_datos.json).');
     // Se reemplaza lo anterior: primero se borra para no ocupar el doble de espacio.
     await guardarConfig('historialBD', []).catch(() => {});
@@ -59,6 +59,13 @@ async function cargarBuffer(b: ArrayBuffer, nombre: string): Promise<string> {
       await guardar('modelo:trazas.onnx', bin.buffer, 'la IA de trazas');
       (await import('./onnx')).olvidarSesion('trazas.onnx');
       extra = ' y la IA de trazas entrenada con sus fotos';
+    }
+    if (p.plantillaVG) {
+      // plantilla V.G. vacía de la supervisión (para el botón REPORTE BD MARCOBRE); privada, nunca va en el código público
+      let bin: Uint8Array;
+      try { bin = Uint8Array.from(atob(p.plantillaVG), c => c.charCodeAt(0)); } catch { throw new Error('la plantilla V.G. dentro del .json está dañada. Descárguelo de nuevo.'); }
+      await guardar('plantilla:vg', bin.buffer, 'la plantilla V.G.');
+      extra += ', la plantilla V.G. de Marcobre';
     }
     return `Listo: ${p.historial.length} mapeos${extra}. Reemplazó lo anterior y queda solo en este celular.`;
   }
