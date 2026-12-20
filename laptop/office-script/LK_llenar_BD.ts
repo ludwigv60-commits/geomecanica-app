@@ -25,6 +25,22 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   const iF = col("Fecha"), iL = col("Labor"), iD = col("Progresiva - Desde"), iH = col("Progresiva - Hasta");
   const lab = (s: unknown) => String(s ?? "").toUpperCase().replace(/[\s_\-]+/g, " ").trim();
   const igual = (a: unknown, b: unknown) => a !== "" && a !== null && b !== null && b !== undefined && Math.abs(Number(a) - Number(b)) < 0.05;
+  // Arreglo puntual de Estación (pedido del usuario): solo cambia la fila de esa labor y PK si tiene el número "de".
+  const fijar = (fila as unknown as { _fijarEstacion?: { Labor: string; Desde: number; Hasta: number; de: number; a: number }[] })._fijarEstacion;
+  if (Array.isArray(fijar)) {
+    const iE = col("Estación");
+    const hecho: string[] = [];
+    for (const f of fijar) {
+      let ok = false;
+      for (let k = 0; k < vals.length; k++) {
+        if (lab(vals[k][iL]) === lab(f.Labor) && igual(vals[k][iD], f.Desde) && igual(vals[k][iH], f.Hasta) && Number(vals[k][iE]) === Number(f.de)) {
+          cuerpo.getCell(k, iE).setValue(f.a); hecho.push(`fila ${k + 10}: ${f.de}->${f.a}`); ok = true; break;
+        }
+      }
+      if (!ok) hecho.push(`NO ENCONTRADA ${f.Labor} ${f.Desde}-${f.Hasta} (${f.de})`);
+    }
+    return "ESTACION: " + hecho.join("; ");
+  }
   let i = -1, accion = "reemplazada";
   for (let k = 0; k < vals.length; k++) {
     if (lab(vals[k][iL]) === lab(fila["Labor"]) && igual(vals[k][iD], fila["Progresiva - Desde"]) && igual(vals[k][iH], fila["Progresiva - Hasta"])) { i = k; break; }
