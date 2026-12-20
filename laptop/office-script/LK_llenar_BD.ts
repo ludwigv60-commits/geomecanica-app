@@ -22,7 +22,7 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     const celdas = vg.celdas || {};
     for (const ref of Object.keys(celdas)) {
       const v = celdas[ref];
-      h.getRange(ref).setValue(v == null ? "" : v);
+      if (ref !== "Q10") h.getRange(ref).setValue(v == null ? "" : v);
     }
     let n = 0;
     if (vg.foto) {
@@ -49,7 +49,7 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
         tb.setRotation(((r.ang % 360) + 360) % 360);
         tb.getFill().setSolidColor("#FFFFFF");
         tb.getLineFormat().setColor("#7F7F7F");
-        tb.getLineFormat().setWeight(0.75);
+        tb.getLineFormat().setWeight(1);
         const tf = tb.getTextFrame();
         tf.setHorizontalAlignment(ExcelScript.ShapeTextHorizontalAlignment.center);
         tf.setVerticalAlignment(ExcelScript.ShapeTextVerticalAlignment.middle);

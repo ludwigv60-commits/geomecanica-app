@@ -430,6 +430,7 @@ export function Editor({ inicial, listas, historial, onGuardar, onSalir, onBase,
               <Segmentos valor={r.verificacion[it]} opciones={['CUMPLE', 'NO CUMPLE', 'NO APLICA']}
                 on={v => set('verificacion', { ...r.verificacion, [it]: v as Verif })} /></div>
           ))}
+          <Campo t="Observaciones"><textarea rows={3} placeholder="Escriba sus observaciones (salen en el recuadro OBSERVACIONES del formato)" value={r.observaciones} onChange={e => set('observaciones', e.target.value)} /></Campo>
         </section>
         <section className="tarjeta">
           <h3>Firmas</h3>

@@ -71,3 +71,11 @@ describe('Red estereográfica', () => {
     expect(interseccion(a, a)).toBeNull();
   });
 });
+
+describe('texto en el PDF', () => {
+  it('no borra las comillas de pies y pulgadas', async () => {
+    const { limpiar } = await import('./pdf');
+    expect(limpiar('Cable bolting mas shotcrete 8′ y pernos de 10 ‘ E=1.50')).toBe("Cable bolting mas shotcrete 8' y pernos de 10 ' E=1.50");
+    expect(limpiar('Shotcrete 2″')).toBe('Shotcrete 2"');
+  });
+});
