@@ -429,3 +429,10 @@ details.ajuste[open] > summary::after { content:'▾'; }
 input, select, textarea { font-size:16px !important; max-width:100%; min-width:0; }
 select { text-overflow:ellipsis; }
 .tabla-pts.zonas3 select { padding:8px 2px 8px 6px; letter-spacing:-0.3px; }
+
+/* iPhone (Safari): nada puede ser más ancho que la pantalla; si algo se sale, Safari achica toda la página y queda media pantalla negra */
+html, body { overflow-x:hidden; max-width:100%; }
+.rejilla2 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.tres { grid-template-columns:repeat(3, minmax(0,1fr)); }
+.campo, .tarjeta, details, details > *, .contenido > *, .tp-fila > *, .rejilla2 > *, .tres > * { min-width:0; max-width:100%; }
+select { width:100%; overflow:hidden; white-space:nowrap; }
