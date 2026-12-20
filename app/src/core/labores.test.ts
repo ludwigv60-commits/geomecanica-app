@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsearLabor, sugerirLabor } from './labores';
+import { mismaLabor, primeraLabor, parsearLabor, sugerirLabor } from './labores';
 
 const conocidas = ['CMA 579 SE', 'CMA 652 SW', 'CMC 681 NE', 'CME 614 SE', 'RP Norte', 'Rampa Sur'];
 describe('reconocer labor', () => {
@@ -17,5 +17,14 @@ describe('reconocer labor', () => {
     expect(sugerirLabor('AMPA SUR', conocidas)).toBeNull();
     expect(sugerirLabor('CRA 760 NW', conocidas)).toBeNull();
     expect(sugerirLabor('CMA 652 NE', conocidas)).toBeNull(); // otra orientación: es otra cámara
+  });
+  it('misma labor escrita distinto: se queda el primer nombre', () => {
+    expect(mismaLabor('CMC 702', 'CMC 702 SW')).toBe(true);
+    expect(mismaLabor('Cámara 702', 'cmc-702sw')).toBe(true);
+    expect(mismaLabor('CMA 702', 'CMC 702')).toBe(false);
+    expect(mismaLabor('CMA 652 NE', 'CMA 652 SW')).toBe(false);
+    expect(mismaLabor('RP Norte', 'RP Sur')).toBe(false);
+    expect(primeraLabor('CMC 702 SW', ['CMA 579 SE', 'CMC 702'])).toBe('CMC 702');
+    expect(primeraLabor('CMB 726 NE', ['CMC 702'])).toBe('CMB 726 NE');
   });
 });

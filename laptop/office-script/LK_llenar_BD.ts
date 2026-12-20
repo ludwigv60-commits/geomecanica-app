@@ -73,6 +73,17 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   const vals = cuerpo.getValues();
   const iF = col("Fecha"), iL = col("Labor"), iD = col("Progresiva - Desde"), iH = col("Progresiva - Hasta");
   const lab = (s: unknown) => String(s ?? "").toUpperCase().replace(/[\s_\-]+/g, " ").trim();
+  // Misma labor aunque se escriba distinto: "CMC 702" = "CMC 702 SW" = "CMC-702SW" (se compara tipo + número de la cámara).
+  const partes = (s: unknown) => {
+    const t = lab(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(CAMARA|CAM)\b/g, " ");
+    const m = /\b([A-Z]{2,4})?\s*(\d{3,4})\s*(NE|NW|SE|SW|NO|SO)?\b/.exec(t);
+    return m ? { tipo: m[1] || "", num: m[2], ori: (m[3] || "").replace("NO", "NW").replace("SO", "SW") } : null;
+  };
+  const mismaLabor = (a: unknown, b: unknown) => {
+    if (lab(a) === lab(b)) return true;
+    const x = partes(a), y = partes(b);
+    return !!x && !!y && x.num === y.num && (x.tipo === y.tipo || !x.tipo || !y.tipo) && (x.ori === y.ori || !x.ori || !y.ori);
+  };
   const igual = (a: unknown, b: unknown) => a !== "" && a !== null && b !== null && b !== undefined && Math.abs(Number(a) - Number(b)) < 0.05;
   // Arreglo puntual de Estación (pedido del usuario): solo cambia la fila de esa labor y PK si tiene el número "de".
   const fijar = (fila as unknown as { _fijarEstacion?: { Labor: string; Desde: number; Hasta: number; de: number; a: number }[] })._fijarEstacion;
@@ -82,7 +93,7 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     for (const f of fijar) {
       let ok = false;
       for (let k = 0; k < vals.length; k++) {
-        if (lab(vals[k][iL]) === lab(f.Labor) && igual(vals[k][iD], f.Desde) && igual(vals[k][iH], f.Hasta) && Number(vals[k][iE]) === Number(f.de)) {
+        if (mismaLabor(vals[k][iL], f.Labor) && igual(vals[k][iD], f.Desde) && igual(vals[k][iH], f.Hasta) && Number(vals[k][iE]) === Number(f.de)) {
           cuerpo.getCell(k, iE).setValue(f.a); hecho.push(`fila ${k + 10}: ${f.de}->${f.a}`); ok = true; break;
         }
       }
@@ -92,13 +103,22 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   }
   let i = -1, accion = "reemplazada";
   for (let k = 0; k < vals.length; k++) {
-    if (lab(vals[k][iL]) === lab(fila["Labor"]) && igual(vals[k][iD], fila["Progresiva - Desde"]) && igual(vals[k][iH], fila["Progresiva - Hasta"])) { i = k; break; }
+    if (mismaLabor(vals[k][iL], fila["Labor"]) && igual(vals[k][iD], fila["Progresiva - Desde"]) && igual(vals[k][iH], fila["Progresiva - Hasta"])) { i = k; break; }
   }
   if (i < 0) {
     accion = "agregada";
     for (let k = 0; k < vals.length; k++) { if (vals[k][iF] === "" || vals[k][iF] === null) { i = k; break; } }
   }
   if (i < 0) { t.addRow(-1); i = vals.length; accion = "agregada al final"; }
+  // Nombre de la labor: se queda el PRIMERO que se usó en la base para esa labor (no se crea otra con otro nombre).
+  if (!/^RP\s+(NORTE|SUR)$/.test(lab(fila["Labor"]))) {
+    for (let k = 0; k < vals.length; k++) {
+      if (k !== i || accion === "reemplazada") {
+        const v = vals[k][iL];
+        if (v !== "" && v !== null && (vals[k][iF] !== "" && vals[k][iF] !== null) && mismaLabor(v, fila["Labor"])) { fila["Labor"] = String(v); break; }
+      }
+    }
+  }
   // Estación: correlativo por labor. Al reemplazar se conserva el de la fila; si es nueva (o estaba vacía) = mayor de esa labor + 1.
   const iE = col("Estación");
   if (iE >= 0) {
@@ -106,7 +126,7 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     if (actual !== "" && actual !== null) fila["Estación"] = Number(actual);
     else {
       let max = 0;
-      for (let k = 0; k < vals.length; k++) if (k !== i && lab(vals[k][iL]) === lab(fila["Labor"])) { const n = Number(vals[k][iE]); if (Number.isFinite(n) && n > max) max = n; }
+      for (let k = 0; k < vals.length; k++) if (k !== i && mismaLabor(vals[k][iL], fila["Labor"])) { const n = Number(vals[k][iE]); if (Number.isFinite(n) && n > max) max = n; }
       fila["Estación"] = max + 1;
     }
   }

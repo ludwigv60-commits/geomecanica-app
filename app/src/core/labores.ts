@@ -32,3 +32,18 @@ export function sugerirLabor(escrito: string, conocidas: string[]): string | nul
   }
   return mejor && mejor.nombre !== n ? mejor.nombre : null;
 }
+
+/** Mismo código de labor aunque se escriba distinto: "CMC 702" = "CMC 702 SW" = "Cámara 702" (mismo número; tipo y
+ *  orientación solo cuentan si están escritos en los dos). Las rampas se comparan por su nombre. */
+export function mismaLabor(a: string, b: string): boolean {
+  const x = normalizarNombre(a), y = normalizarNombre(b);
+  if (x === y) return true;
+  if (/\b(NORTE|SUR)\b/.test(x) || /\b(NORTE|SUR)\b/.test(y)) return false;
+  const p = parsearLabor(x), q = parsearLabor(y);
+  return !!p && !!q && p.num === q.num && (p.tipo === q.tipo || !p.tipo || !q.tipo) && (p.orient === q.orient || !p.orient || !q.orient);
+}
+
+/** Regla del usuario (20-dic): si esa labor ya se usó con otro nombre, se queda el PRIMERO que se usó. */
+export function primeraLabor(escrito: string, usadas: string[]): string {
+  return usadas.find(u => u && mismaLabor(u, escrito)) ?? escrito;
+}
