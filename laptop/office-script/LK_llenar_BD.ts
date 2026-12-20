@@ -124,6 +124,24 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   for (let k = 0; k < vals.length; k++) {
     if (mismaLabor(vals[k][iL], fila["Labor"]) && igual(vals[k][iD], fila["Progresiva - Desde"]) && igual(vals[k][iH], fila["Progresiva - Hasta"])) { i = k; break; }
   }
+  // Solo consultar (botón PDF AESA): qué número de estación y qué nombre de labor tendría este mapeo, SIN escribir en la base.
+  if (fila["_consultar"]) {
+    let nombre = String(fila["Labor"] ?? "");
+    if (!/^RP\s+(NORTE|SUR)$/.test(lab(nombre))) {
+      for (let k = 0; k < vals.length; k++) {
+        const v = vals[k][iL];
+        if (v !== "" && v !== null && vals[k][iF] !== "" && vals[k][iF] !== null && mismaLabor(v, nombre)) { nombre = String(v); break; }
+      }
+    }
+    const iE = col("Estación");
+    let est = i >= 0 ? Number(vals[i][iE]) : NaN;
+    if (!(est > 0)) {
+      let max = 0;
+      for (let k = 0; k < vals.length; k++) if (k !== i && mismaLabor(vals[k][iL], nombre)) { const n = Number(vals[k][iE]); if (Number.isFinite(n) && n > max) max = n; }
+      est = max + 1;
+    }
+    return `CONSULTA (${i >= 0 ? "ya está en la base" : "aún no está en la base"}) LAB=${carpetaDe(nombre)} EST=${est}`;
+  }
   if (i < 0) {
     accion = "agregada";
     for (let k = 0; k < vals.length; k++) { if (vals[k][iF] === "" || vals[k][iF] === null) { i = k; break; } }
@@ -176,8 +194,17 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     celda.setValue(v === null ? "" : v);
     if (h === "Fecha" && typeof v === "number") celda.setNumberFormat("dd/mm/yyyy"); // la fila vacía viene en General
   }
+  // PROYECTADO SYSTRA con el color de su tipo de roca, como lo pinta la supervisión (las filas nuevas no tienen formato condicional)
+  const iP = col("PROYECTADO SYSTRA");
+  if (iP >= 0 && fila["PROYECTADO SYSTRA"] != null) {
+    const COLOR: { [t: string]: [string, string] } = { "I/II": ["#0000FF", "#FFFFFF"], "I-II": ["#0000FF", "#FFFFFF"], "IIIA": ["#FFFF00", "#000000"], "IIIB": ["#FFC000", "#000000"], "IV": ["#FF0000", "#000000"], "V": ["#FF33CC", "#000000"] };
+    const cp = COLOR[String(fila["PROYECTADO SYSTRA"]).trim().toUpperCase()];
+    const cel = cuerpo.getCell(i, iP);
+    if (cp) { cel.getFormat().getFill().setColor(cp[0]); cel.getFormat().getFont().setColor(cp[1]); }
+    else cel.getFormat().getFill().clear();
+  }
   const filaHoja = cuerpo.getCell(i, 0).getRowIndex() + 1;
-  return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]}, estación ${fila["Estación"]}, Systra ${fila["PROYECTADO SYSTRA"] ?? "-"}) EST=${fila["Estación"]}`;
+  return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]}, estación ${fila["Estación"]}, Systra ${fila["PROYECTADO SYSTRA"] ?? "-"}) LAB=${carpetaDe(String(fila["Labor"]))} EST=${fila["Estación"]}`;
 }
 
 // Datos del V.G. que manda la app cuando el celular no tiene la plantilla (coordenadas de 0 a 1 sobre la foto)
@@ -187,4 +214,12 @@ interface DatosVG {
   foto?: { b64: string; w: number; h: number } | null;
   lineas?: { x1: number; y1: number; x2: number; y2: number; color: string; nombre: string }[];
   rotulos?: { x: number; y: number; ang: number; texto: string }[];
+}
+
+/** Nombre de la carpeta de la labor en Registro de mapeos (igual que la app): "RP Norte" → "RAMPA NORTE"; cámaras en mayúsculas, sin tildes ni signos ("cma-579se" → "CMA 579 SE"). */
+function carpetaDe(labor: string): string {
+  const t = String(labor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[._\-/\\,]+/g, " ")
+    .replace(/([A-Z])(\d)/g, "$1 $2").replace(/(\d)([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim();
+  const rp = /^(?:RP|RAMPA)\s+(NORTE|SUR)$/.exec(t);
+  return rp ? "RAMPA " + rp[1] : t;
 }

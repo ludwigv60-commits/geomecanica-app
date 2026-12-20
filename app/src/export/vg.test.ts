@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import JSZip from 'jszip';
-import { celdasVG, datosVG, destinoVG, generarVG, iniciales, normalizarNombre, textoDescripcion } from './vg';
+import { celdasVG, datosVG, destinoVG, destinoVGFlujo, generarVG, iniciales, normalizarNombre, textoDescripcion } from './vg';
 import { reporte259 } from './export.test';
 
 const PLANTILLA = process.env.LK_PLANTILLA_VG ?? '/mnt/project-files/reporte-vg/plantilla_VG_PRIVADO.xlsx';
@@ -25,6 +25,17 @@ describe('V.G. Marcobre', () => {
   it('celdas con los datos del mapeo; la estación la pone el flujo', () => {
     const v = celdasVG({ ...reporte259(), rampa: 'Norte' as const });
     expect(v.A10).toBe(924.7); expect(v.C10).toBe(928.7); expect(v.Q10).toBeNull(); expect(v.E8).toBe('RAMPA NORTE');
+  });
+  it('destino para el flujo: PDF AESA junto al V.G.; en cámaras la labor la pone la BD', () => {
+    const rp = { ...reporte259(), rampa: 'Norte' as const, tipoLabor: 'RAMPA' as const, labor: 'Rampa Norte', fecha: '2026-12-16', turno: 'Día' as const };
+    const a = destinoVGFlujo(rp);
+    expect(a.pdf).toBe('RP NORTE  16_12_2026,  Turno Dia {N}.pdf');
+    expect(a.xlsx).toBe('V.G. RP NORTE  16_12_2026,  Turno Dia {N}.xlsx');
+    expect(a.carpeta).toBe('5. Mapeos/Registro de mapeos/2026/12. Diciembre/RAMPA NORTE');
+    const cm = destinoVGFlujo({ ...rp, tipoLabor: 'CAMARA' as const, labor: 'cmc-702' });
+    expect(cm.carpeta).toBe('5. Mapeos/Registro de mapeos/2026/12. Diciembre/{LABOR}');
+    expect(cm.pdf).toBe('{LABOR}  16_12_2026,  Turno Dia {N}.pdf');
+    expect(cm.xlsx).toBe('V.G. {LABOR}  16_12_2026,  Turno Dia {N}.xlsx');
   });
   it('describe las estructuras como la supervisión ("03 familias … y 1 falla")', () => {
     const r = { ...reporte259(), familias: [{ abrev: 'SD', dip: 74, dipdir: 40 }, { abrev: 'SD', dip: 35, dipdir: 300 }, { abrev: 'SD', dip: 48, dipdir: 230 }, { abrev: 'F', dip: 62, dipdir: 50 }] };
