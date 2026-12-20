@@ -414,3 +414,7 @@ details.ajuste[open] > summary::after { content:'▾'; }
 .ts-ops { display:flex; flex-wrap:wrap; gap:6px; flex:1; }
 .ts-ops button { min-height:40px; padding:0 12px; border-radius:20px; border:1px solid var(--borde); background:transparent; color:var(--txt); font:inherit; font-size:13px; font-weight:600; }
 .ts-ops button.sel { background:var(--sel); color:var(--selt); border-color:var(--sel); }
+.aviso-envio { margin:8px 0 0; padding:8px 10px; border-radius:8px; font-size:.9rem; color:var(--tenue, #555); }
+.aviso-envio.ok { background:#e6f6ea; color:#0f6b2b; border:1px solid #7ccf93; font-weight:600; }
+.aviso-envio.mal { background:#fde8e8; color:#a11717; border:1px solid #f08a8a; font-weight:600; }
+.aviso-envio.espera { background:#fff6db; color:#7a5a00; border:1px solid #f0cf6b; }
