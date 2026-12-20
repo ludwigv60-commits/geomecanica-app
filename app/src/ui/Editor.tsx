@@ -953,11 +953,11 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       <p className="tenue">{urlCarpeta
         ? <>Con un toque manda el PDF del formato AESA, o el PDF y el Excel del modelo Marcobre con la base de datos en Excel con todos sus mapeos y las fotos en calidad completa a la carpeta <b>{listas.carpetaOneDrive?.trim() || 'MAPEOS LUDWIG'}</b>. Sin menús ni permisos. Necesita señal o wifi.</>
         : <>Manda de una vez el PDF y el Excel del reporte modelo, la base de datos en Excel con todos sus mapeos y las fotos en calidad completa. En el menú que se abre elija OneDrive y la carpeta MAPEOS LUDWIG. Para que salga solo, ponga la URL del puente en ⚙️.</>}</p>
-      <div className="fila-envio">
-        <button className="btn primario" onClick={() => enviarCarpeta('aesa')} title="PDF del formato AESA">📄 PDF AESA</button>
-        <button className="btn primario" onClick={() => enviarCarpeta('marcobre')} title="Modelo Marcobre, base de datos y fotos">📦 Marcobre</button>
-        {listas.flujoUrl && <button className="btn primario" onClick={enviarBD} title="Llena la fila del mapeo en BD_Mapeos_Geomecanicos">🗃️ BD-GEOMECÁNICA</button>}
-        {listas.flujoUrl && <button className="btn primario" onClick={() => enviarVG()} title="Llena el V.G. de Marcobre y la BD, y lo guarda en Registro de mapeos por año, mes y labor">📑 REPORTE BD MARCOBRE</button>}
+      <div className="lista-envio">
+        <button className="btn primario" onClick={() => enviarCarpeta('aesa')}><span className="ic">📄</span><span><b>PDF AESA</b><small>Formato AESA en PDF (1 hoja)</small></span></button>
+        <button className="btn primario" onClick={() => enviarCarpeta('marcobre')}><span className="ic">📦</span><span><b>Modelo Marcobre</b><small>PDF y Excel del modelo, base en Excel y fotos</small></span></button>
+        {listas.flujoUrl && <button className="btn primario" onClick={enviarBD}><span className="ic">🗃️</span><span><b>BD-GEOMECÁNICA</b><small>Llena la fila del mapeo en la base de datos</small></span></button>}
+        {listas.flujoUrl && <button className="btn primario" onClick={() => enviarVG()}><span className="ic">📑</span><span><b>REPORTE BD MARCOBRE</b><small>V.G. con foto frontal en Registro de mapeos (año, mes, labor) y llena la base</small></span></button>}
       </div>
       {dudaLabor && <div className="aviso-envio espera" role="alert">
         <p>La labor <b>{dudaLabor.escrito}</b> no está en la base. ¿No será <b>{dudaLabor.sugerida}</b>?</p>
@@ -966,7 +966,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
           <button className="btn" onClick={() => { const c = confirmadas(); c[dudaLabor.escrito] = ''; localStorage.setItem('lk-labores-confirmadas', JSON.stringify(c)); void enviarVG(dudaLabor.escrito); }}>No, es nueva: {dudaLabor.escrito}</button>
         </div>
       </div>}
-      <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). BD-GEOMECÁNICA llena la fila del mapeo en la base. REPORTE BD MARCOBRE llena el V.G. de Marcobre con la foto frontal y la base, y lo guarda en Registro de mapeos por año, mes y labor. Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
+      <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
       {msgE && <p className={`aviso-envio ${/^✅/.test(msgE) ? 'ok' : /^(❌|⚠️)/.test(msgE) ? 'mal' : /^📥/.test(msgE) ? 'espera' : ''}`} role="status">{msgE}</p>}
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);

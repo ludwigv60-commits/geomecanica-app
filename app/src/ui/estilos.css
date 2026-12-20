@@ -23,6 +23,11 @@ input, select, textarea, output { font:inherit; color:var(--txt); background:var
 .rejilla2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .fila-envio { display:flex; gap:6px; flex-wrap:wrap; }
 .fila-envio .btn { flex:1 1 0; min-width:0; padding:8px 6px; font-size:.85rem; white-space:nowrap; }
+.lista-envio { display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+.lista-envio .btn { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:10px 14px; text-align:left; }
+.lista-envio .ic { font-size:1.5rem; line-height:1; flex:0 0 auto; }
+.lista-envio b { display:block; font-size:1rem; letter-spacing:.02em; }
+.lista-envio small { display:block; font-weight:400; font-size:.8rem; opacity:.85; line-height:1.25; margin-top:2px; }
 .fila { display:flex; gap:8px; align-items:center; margin:6px 0; }
 .fila input, .fila select { flex:1; min-width:0; }
 .fila .corto { flex:0 0 72px; }
