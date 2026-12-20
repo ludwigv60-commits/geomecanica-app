@@ -862,7 +862,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsgE('Enviando a la base de datos…');
       try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
       catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
-      setMsgE(`✅ ENVIADO a la base: ${nombreLabor(r)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.`);
+      setMsgE(`✅ ENVIADO a la base: ${nombreLabor(r)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.${fila['_rampa'] && r.tipoLabor === 'CAMARA' && fila['_pkRampa'] == null ? ' Ojo: falta el PK de la rampa en el empalme; sin él el tipo proyectado de Systra queda en blanco.' : ''}`);
     } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO a la base: ${(e as Error).message} Vuelva a tocar BD-GEOMECÁNICA.`); }
   };
   const bajar = async (tipo: 'xlsx' | 'pdf', modelo = false) => {

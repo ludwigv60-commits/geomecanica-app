@@ -62,6 +62,9 @@ export function filaBD(r: Reporte): FilaBD {
     'Número de agua subterránea (Jw)': num(q.jw),
     'Factor de reducción de esfuerzos (SRF)': num(q.srf),
     'LLENADO': 'APLICATIVO',
+    // no son columnas de la base: el script los usa para el tipo proyectado de Systra de una cámara (PK de la rampa en el empalme)
+    '_rampa': rp || null,
+    '_pkRampa': esCamara(r) ? pk(r.pkRampa ?? '') : null,
   };
   // estructuras: hasta 5, cada una con buzamiento, dirección de buzamiento y su abreviatura
   (r.familias ?? []).filter(x => x.dip != null && x.dipdir != null).slice(0, 5).forEach((x, i) => {

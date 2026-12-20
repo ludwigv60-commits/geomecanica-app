@@ -46,10 +46,12 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     }
   }
   // PROYECTADO SYSTRA: tipo de roca que Systra proyecta para el PK inicial (solo rampas Norte y Sur).
-  const rp = /^RP\s+(NORTE|SUR)$/.exec(lab(fila["Labor"]));
-  const pkD = Number(fila["Progresiva - Desde"]);
-  if (rp && Number.isFinite(pkD)) {
-    const tramos = SYSTRA[rp[1] === "NORTE" ? "Norte" : "Sur"] || [];
+  // Cámaras: Systra no las zonifica; se usa el tramo de la rampa en el PK del empalme (_pkRampa, de la app).
+  const rpL = /^RP\s+(NORTE|SUR)$/.exec(lab(fila["Labor"]));
+  const rampa = rpL ? (rpL[1] === "NORTE" ? "Norte" : "Sur") : String(fila["_rampa"] ?? "");
+  const pkD = rpL ? Number(fila["Progresiva - Desde"]) : (fila["_pkRampa"] === null || fila["_pkRampa"] === undefined ? NaN : Number(fila["_pkRampa"]));
+  if (SYSTRA[rampa] && Number.isFinite(pkD)) {
+    const tramos = SYSTRA[rampa];
     const tr = tramos.find(x => pkD >= x[0] && pkD < x[1]);
     if (tr) fila["PROYECTADO SYSTRA"] = tr[2];
   }
