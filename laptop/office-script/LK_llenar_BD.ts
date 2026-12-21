@@ -120,6 +120,18 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     }
     return "ESTACION: " + hecho.join("; ");
   }
+  // Corrección de avance desde el CAD (pedido 21-dic): {"_fijarAvance":{Labor, Desde, Hasta_app, Hasta}} pone el PK "Hasta" que
+  // da Topografía en la fila de esa labor y PK desde (si hay varias con ese Desde, la que tiene el Hasta de la app).
+  const fa = (fila as unknown as { _fijarAvance?: { Labor: string; Desde: number; Hasta_app: number; Hasta: number } })._fijarAvance;
+  if (fa && typeof fa === "object") {
+    const cand: number[] = [];
+    for (let k = 0; k < vals.length; k++) if (mismaLabor(vals[k][iL], fa.Labor) && igual(vals[k][iD], fa.Desde)) cand.push(k);
+    const k = cand.find(c => igual(vals[c][iH], fa.Hasta_app)) ?? (cand.length === 1 ? cand[0] : -1);
+    if (k < 0) return `AVANCE: NO ENCONTRADA ${fa.Labor} desde ${fa.Desde} (${cand.length} filas)`;
+    const antes = vals[k][iH];
+    cuerpo.getCell(k, iH).setValue(fa.Hasta);
+    return `AVANCE: fila ${k + 10}: hasta ${antes} -> ${fa.Hasta}`;
+  }
   // Corrección de PROYECTADO SYSTRA (pedido del usuario 21-dic): {"_fijarSystra":[{fila, de, a}]} cambia solo si la fila
   // (número de fila de la hoja) aún tiene el valor "de"; con "_pintarSystra":true pinta todas las filas con el color de su tipo.
   const fs = (fila as unknown as { _fijarSystra?: { fila: number; de: string | null; a: string }[] })._fijarSystra;

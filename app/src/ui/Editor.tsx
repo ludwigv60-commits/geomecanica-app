@@ -875,6 +875,24 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       setMsgE(`✅ ENVIADO a la base: ${nombreLabor(rb)}. Si ese PK ya estaba, se reemplaza. Llega en uno o dos minutos.${fila['_rampa'] && r.tipoLabor === 'CAMARA' && fila['_pkRampa'] == null ? ' Ojo: falta el PK de la rampa en el empalme; sin él el tipo proyectado de Systra queda en blanco.' : ''}`);
     } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO a la base: ${(e as Error).message} Vuelva a tocar BD-GEOMECÁNICA.`); }
   };
+  /** ENVIAR MAPEO AL CAD DE GEOMECÁNICA: el flujo junta los levantamientos de Topografía y el proceso en la nube dibuja el avance
+   *  con estructuras y sombreado en MAPEOS APLICATIVO NORTE/SUR.dwg (4. Plano geomecánico/año/mes). Mismo PK inicial = reemplaza. */
+  const enviarCAD = async () => {
+    setListo(null); setListoVarios(null);
+    if (!listas.flujoUrl) { setMsgE('Para enviar al CAD hace falta la dirección del envío (Power Automate) en ⚙️.'); return; }
+    try {
+      const od = await import('../export/onedrive'), cad = await import('../export/cad'), { nombreLabor } = await import('../export/modelo');
+      const falta = cad.faltaCAD(r); if (falta) { setMsgE(falta); return; }
+      const extra = { tipo: 'cad', cad: cad.pedidoCAD(r) };
+      const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `CAD ${nombreLabor(r)}`;
+      const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). Se enviará al CAD apenas haya señal.`); };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }
+      setMsgE('Enviando al CAD de geomecánica…');
+      try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
+      catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
+      setMsgE('✅ ENVIADO al CAD. En 5 a 15 minutos aparece en MAPEOS APLICATIVO del plano del mes y te llega un aviso por Teams con el resultado (o "AÚN NO DIBUJADA POR TOPOGRAFÍA"). Si Topografía da otro avance, se corrige solo en la base.');
+    } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO al CAD: ${(e as Error).message} Vuelva a tocar ENVIAR MAPEO AL CAD.`); }
+  };
   /** Aviso "¿no será…?" cuando la labor escrita no es conocida pero se parece a una (el usuario decide). */
   const [dudaLabor, setDudaLabor] = useState<{ escrito: string; sugerida: string } | null>(null);
   const confirmadas = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem('lk-labores-confirmadas') ?? '{}'); } catch { return {}; } };
@@ -980,6 +998,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
         <button className="btn primario" onClick={() => enviarCarpeta('aesa')}><span className="ic">📄</span><span><b>PDF AESA</b><small>Formato AESA en PDF: junto a su V.G. y copia en MAPEOS LUDWIG</small></span></button>
         <button className="btn primario" onClick={() => enviarCarpeta('marcobre')}><span className="ic">📦</span><span><b>Modelo Marcobre</b><small>PDF y Excel del modelo, base en Excel y fotos</small></span></button>
         {listas.flujoUrl && <button className="btn primario" onClick={enviarBD}><span className="ic">🗃️</span><span><b>BD-GEOMECÁNICA</b><small>Llena la fila del mapeo en la base de datos</small></span></button>}
+        {listas.flujoUrl && <button className="btn primario" onClick={enviarCAD}><span className="ic">📐</span><span><b>ENVIAR MAPEO AL CAD DE GEOMECÁNICA</b><small>Dibuja el avance con estructuras y sombreado en el plano del mes</small></span></button>}
         {listas.flujoUrl && <button className="btn primario" onClick={() => enviarVG()}><span className="ic">📑</span><span><b>REPORTE BD MARCOBRE</b><small>V.G. en Registro de mapeos (año, mes, labor) y llena la base</small></span></button>}
       </div>
       {dudaLabor && <div className="aviso-envio espera" role="alert">
