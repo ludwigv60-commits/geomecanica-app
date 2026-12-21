@@ -120,6 +120,23 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
     }
     return "ESTACION: " + hecho.join("; ");
   }
+  // Corrección de PROYECTADO SYSTRA (pedido del usuario 21-dic): {"_fijarSystra":[{fila, de, a}]} cambia solo si la fila
+  // (número de fila de la hoja) aún tiene el valor "de"; con "_pintarSystra":true pinta todas las filas con el color de su tipo.
+  const fs = (fila as unknown as { _fijarSystra?: { fila: number; de: string | null; a: string }[] })._fijarSystra;
+  if (Array.isArray(fs) || fila["_pintarSystra"]) {
+    const iP = col("PROYECTADO SYSTRA"), fila0 = cuerpo.getCell(0, 0).getRowIndex() + 1;
+    const hecho: string[] = [];
+    for (const f of fs ?? []) {
+      const k = f.fila - fila0;
+      if (k < 0 || k >= vals.length) { hecho.push(`fila ${f.fila}: fuera de la tabla`); continue; }
+      const actual = String(vals[k][iP] ?? "").trim();
+      if (f.de != null && actual !== String(f.de)) { hecho.push(`fila ${f.fila}: tenía ${actual}, no ${f.de} (no se cambió)`); continue; }
+      cuerpo.getCell(k, iP).setValue(f.a); vals[k][iP] = f.a; hecho.push(`fila ${f.fila}: ${actual || "-"}->${f.a}`);
+    }
+    let pintadas = 0;
+    if (fila["_pintarSystra"]) for (let k = 0; k < vals.length; k++) { if (pintarSystra(cuerpo.getCell(k, iP), vals[k][iP])) pintadas++; }
+    return "SYSTRA: " + hecho.length + " cambios; " + pintadas + " pintadas. " + hecho.join("; ");
+  }
   let i = -1, accion = "reemplazada";
   for (let k = 0; k < vals.length; k++) {
     if (mismaLabor(vals[k][iL], fila["Labor"]) && igual(vals[k][iD], fila["Progresiva - Desde"]) && igual(vals[k][iH], fila["Progresiva - Hasta"])) { i = k; break; }
@@ -196,13 +213,7 @@ function main(workbook: ExcelScript.Workbook, filaJson: string): string {
   }
   // PROYECTADO SYSTRA con el color de su tipo de roca, como lo pinta la supervisión (las filas nuevas no tienen formato condicional)
   const iP = col("PROYECTADO SYSTRA");
-  if (iP >= 0 && fila["PROYECTADO SYSTRA"] != null) {
-    const COLOR: { [t: string]: [string, string] } = { "I/II": ["#0000FF", "#FFFFFF"], "I-II": ["#0000FF", "#FFFFFF"], "IIIA": ["#FFFF00", "#000000"], "IIIB": ["#FFC000", "#000000"], "IV": ["#FF0000", "#000000"], "V": ["#FF33CC", "#000000"] };
-    const cp = COLOR[String(fila["PROYECTADO SYSTRA"]).trim().toUpperCase()];
-    const cel = cuerpo.getCell(i, iP);
-    if (cp) { cel.getFormat().getFill().setColor(cp[0]); cel.getFormat().getFont().setColor(cp[1]); }
-    else cel.getFormat().getFill().clear();
-  }
+  if (iP >= 0 && fila["PROYECTADO SYSTRA"] != null) pintarSystra(cuerpo.getCell(i, iP), fila["PROYECTADO SYSTRA"]);
   const filaHoja = cuerpo.getCell(i, 0).getRowIndex() + 1;
   return `OK: fila ${filaHoja} ${accion} (${fila["Labor"]} PK ${fila["Progresiva - Desde"]} a ${fila["Progresiva - Hasta"]}, estación ${fila["Estación"]}, Systra ${fila["PROYECTADO SYSTRA"] ?? "-"}) LAB=${carpetaDe(String(fila["Labor"]))} EST=${fila["Estación"]}`;
 }
@@ -222,4 +233,13 @@ function carpetaDe(labor: string): string {
     .replace(/([A-Z])(\d)/g, "$1 $2").replace(/(\d)([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim();
   const rp = /^(?:RP|RAMPA)\s+(NORTE|SUR)$/.exec(t);
   return rp ? "RAMPA " + rp[1] : t;
+}
+
+/** Color del tipo de roca como lo pinta la supervisión en la BD. Devuelve true si pintó. */
+function pintarSystra(cel: ExcelScript.Range, tipo: unknown): boolean {
+  const COLOR: { [t: string]: [string, string] } = { "I/II": ["#0000FF", "#FFFFFF"], "I-II": ["#0000FF", "#FFFFFF"], "IIIA": ["#FFFF00", "#000000"], "IIIB": ["#FFC000", "#000000"], "IV": ["#FF0000", "#000000"], "V": ["#FF33CC", "#000000"] };
+  const cp = COLOR[String(tipo ?? "").trim().toUpperCase()];
+  if (!cp) return false;
+  cel.getFormat().getFill().setColor(cp[0]); cel.getFormat().getFont().setColor(cp[1]);
+  return true;
 }
