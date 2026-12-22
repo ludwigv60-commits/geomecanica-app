@@ -21,6 +21,7 @@ import type { ArchivoEnvio } from '../export/onedrive';
 import { bytesDeDataUrl, entregar, entregarVarios, nombreArchivo, MIME_JPG, MIME_PDF, MIME_XLSX } from '../export/compartir';
 import { aSvg, vistaSeccion } from '../export/croquis';
 import { PlantaEditable } from './PlantaEditable';
+import { ResultadosCAD } from './ResultadosCAD';
 import { vistaEstereo } from '../export/estereo';
 import { Visor3D } from './Visor3D';
 import { analizarCunas, resumen as resumenCunas, vistaCunas } from '../export/cunas2d';
@@ -877,20 +878,24 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
   };
   /** ENVIAR MAPEO AL CAD DE GEOMECÁNICA: el flujo junta los levantamientos de Topografía y el proceso en la nube dibuja el avance
    *  con estructuras y sombreado en MAPEOS APLICATIVO NORTE/SUR.dwg (4. Plano geomecánico/año/mes). Mismo PK inicial = reemplaza. */
+  const [ticCAD, setTicCAD] = useState(0);
   const enviarCAD = async () => {
     setListo(null); setListoVarios(null);
     if (!listas.flujoUrl) { setMsgE('Para enviar al CAD hace falta la dirección del envío (Power Automate) en ⚙️.'); return; }
     try {
       const od = await import('../export/onedrive'), cad = await import('../export/cad'), { nombreLabor } = await import('../export/modelo');
       const falta = cad.faltaCAD(r); if (falta) { setMsgE(falta); return; }
-      const extra = { tipo: 'cad', cad: cad.pedidoCAD(r) };
+      const ped = cad.pedidoCAD(r), extra = { tipo: 'cad', cad: ped };
+      const { anotarEnvioCAD } = await import('../export/cadResultado');
+      const anotar = () => { anotarEnvioCAD({ id: ped.id, labor: ped.mapeo.labor, desde: ped.mapeo.desde, hasta: ped.mapeo.hasta, enviado: new Date().toISOString(), aviso: ped.aviso }); setTicCAD(t => t + 1); };
       const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `CAD ${nombreLabor(r)}`;
-      const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); setMsgE(`📥 Guardado en el celular (${por}). Se enviará al CAD apenas haya señal.`); };
+      const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); anotar(); setMsgE(`📥 Guardado en el celular (${por}). Se enviará al CAD apenas haya señal.`); };
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }
       setMsgE('Enviando al CAD de geomecánica…');
       try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
       catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
-      setMsgE('✅ ENVIADO al CAD. En 5 a 15 minutos aparece en MAPEOS APLICATIVO del plano del mes y te llega el aviso con el resultado (Teams y MAPEOS LUDWIG/_SISTEMA LK/AVISOS CAD), o "AÚN NO DIBUJADA POR TOPOGRAFÍA". Si Topografía da otro avance, se corrige solo en la base.');
+      anotar();
+      setMsgE('✅ ENVIADO al CAD. En 5 a 15 minutos el resultado sale aquí abajo (y en Teams): DIBUJADO, "AÚN NO DIBUJADA POR TOPOGRAFÍA" o el error. Si Topografía da otro avance, se corrige solo en la base.');
     } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO al CAD: ${(e as Error).message} Vuelva a tocar ENVIAR MAPEO AL CAD.`); }
   };
   /** Aviso "¿no será…?" cuando la labor escrita no es conocida pero se parece a una (el usuario decide). */
@@ -1010,6 +1015,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       </div>}
       <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
       {msgE && <p className={`aviso-envio ${/^✅/.test(msgE) ? 'ok' : /^(❌|⚠️)/.test(msgE) ? 'mal' : /^📥/.test(msgE) ? 'espera' : ''}`} role="status">{msgE}</p>}
+      <ResultadosCAD tic={ticCAD} />
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);
         setListoVarios(null); setMsgE(res === 'tocar' ? 'El celular no abrió el menú. Vuelva a tocar Enviar.' : `${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${x.resumen}`);
