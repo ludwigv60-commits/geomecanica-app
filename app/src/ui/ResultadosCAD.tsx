@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { enviosCAD, revisarCAD, textoEnvio, type EnvioCAD } from '../export/cadResultado';
 
-/** Resultado de los últimos envíos al CAD (se consulta solo cada 30 s mientras haya alguno esperando). */
+/** Resultado de los últimos envíos al CAD (se consulta solo cada 15 s mientras haya alguno esperando). */
 export function ResultadosCAD({ tic }: { tic: number }) {
   const [lista, setLista] = useState<EnvioCAD[]>(() => enviosCAD());
   const [revisando, setRevisando] = useState(false);
@@ -11,7 +11,7 @@ export function ResultadosCAD({ tic }: { tic: number }) {
   const esperando = lista.some(e => !e.resultado);
   useEffect(() => {
     if (!esperando) return;
-    const t = setInterval(() => { void revisar(); }, 30000);
+    const t = setInterval(() => { void revisar(); }, 15000);
     return () => clearInterval(t);
   }, [esperando]);
 
