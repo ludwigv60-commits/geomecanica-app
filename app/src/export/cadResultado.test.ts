@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descifrar, nuevoAviso, pedidoReenvio, textoEnvio, visibles, type EnvioCAD } from './cadResultado';
+import { anotarEnvioCAD, descifrar, enviosCAD, nuevoAviso, pedidoReenvio, quitarEnvioCAD, textoEnvio, visibles, type EnvioCAD } from './cadResultado';
 
 // cifrado hecho en Python (nube) con la misma receta: base64(iv12 | AES-GCM)
 const CLAVE = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
@@ -36,5 +36,16 @@ describe('lista de resultados', () => {
     const p = { id: 'cadx', aviso: nuevoAviso(), mapeo: { labor: 'RP Sur' } };
     const q = pedidoReenvio(p);
     expect(q.id).not.toBe(p.id); expect(q.aviso.clave).not.toBe(p.aviso.clave); expect(q.mapeo).toEqual(p.mapeo);
+  });
+});
+
+describe('eliminar de la lista', () => {
+  it('quita solo ese envío', () => {
+    const m = new Map<string, string>();
+    (globalThis as unknown as { localStorage: Storage }).localStorage = { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: k => { m.delete(k); }, clear: () => m.clear(), key: () => null, length: 0 } as Storage;
+    const e = (id: string): EnvioCAD => ({ id, labor: 'CMC 702 SW', desde: 4, hasta: 8, enviado: new Date().toISOString(), aviso: { canal: 'c', clave: 'k' } });
+    anotarEnvioCAD(e('a')); anotarEnvioCAD(e('b'));
+    quitarEnvioCAD('a');
+    expect(enviosCAD().map(x => x.id)).toEqual(['b']);
   });
 });
