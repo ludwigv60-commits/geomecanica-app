@@ -34,6 +34,9 @@ export function anotarEnvioCAD(e: EnvioCAD, reemplaza?: string): void {
   guardar([...enviosCAD().filter(x => x.id !== e.id && x.id !== reemplaza), e]);
 }
 
+/** Quitar un envío de la lista (botón Eliminar). */
+export function quitarEnvioCAD(id: string): void { guardar(enviosCAD().filter(x => x.id !== id)); }
+
 /** Pedido nuevo (otro id y otra clave) para reenviar uno anterior. */
 export function pedidoReenvio<T extends { id: string; aviso: AvisoCAD }>(p: T): T {
   return { ...p, id: `cad${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, aviso: nuevoAviso() };

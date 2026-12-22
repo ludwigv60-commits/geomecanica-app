@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { enviosCAD, revisarCAD, textoEnvio, visibles, type EnvioCAD } from '../export/cadResultado';
+import { enviosCAD, quitarEnvioCAD, revisarCAD, textoEnvio, visibles, type EnvioCAD } from '../export/cadResultado';
 
 /** Resultado de los envíos al CAD (se consulta cada 15 s mientras haya alguno esperando).
  *  Lo DIBUJADO se ve 1 minuto y se quita; quedan los pendientes, los no dibujados y los errores, con botón para reenviar. */
@@ -35,10 +35,13 @@ export function ResultadosCAD({ tic, reenviar }: { tic: number; reenviar: (e: En
         const puedeReenviar = e.resultado ? e.resultado.estado !== 'OK' : t.icono === '⚠️';
         return <div key={e.id}>
           <p><b>{t.icono} {t.titulo}</b><br /><small>{t.detalle}</small></p>
-          {puedeReenviar && <button className="btn" disabled={reenviando != null} onClick={async () => {
-            setReenviando(e.id);
-            try { await reenviar(e); setLista(enviosCAD()); } finally { setReenviando(null); }
-          }}>{reenviando === e.id ? 'Reenviando…' : '🔁 Volver a enviar'}</button>}
+          {puedeReenviar && <div className="fila-botones">
+            <button className="btn" disabled={reenviando != null} onClick={async () => {
+              setReenviando(e.id);
+              try { await reenviar(e); setLista(enviosCAD()); } finally { setReenviando(null); }
+            }}>{reenviando === e.id ? 'Reenviando…' : '🔁 Volver a enviar'}</button>
+            <button className="btn" disabled={reenviando != null} onClick={() => { quitarEnvioCAD(e.id); setLista(enviosCAD()); }}>🗑️ Eliminar</button>
+          </div>}
         </div>;
       })}
       {esperando && <button className="btn" disabled={revisando} onClick={() => void revisar()}>{revisando ? 'Revisando…' : '🔄 Revisar ahora'}</button>}
