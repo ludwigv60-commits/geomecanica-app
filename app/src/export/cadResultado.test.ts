@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descifrar, nuevoAviso, textoEnvio } from './cadResultado';
+import { descifrar, nuevoAviso, pedidoReenvio, textoEnvio, visibles, type EnvioCAD } from './cadResultado';
 
 // cifrado hecho en Python (nube) con la misma receta: base64(iv12 | AES-GCM)
 const CLAVE = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
@@ -20,5 +20,21 @@ describe('resultado CAD cifrado', () => {
     const e = { id: 'x', labor: 'RP Sur', desde: 1139.7, hasta: 1143, enviado: new Date().toISOString(), aviso: a };
     expect(textoEnvio(e).icono).toBe('⏳');
     expect(textoEnvio({ ...e, resultado: { estado: 'ERROR', paso: '2. Leer el levantamiento', mensaje: 'No se pudo abrir' } }).detalle).toMatch(/Paso: 2/);
+  });
+});
+
+describe('lista de resultados', () => {
+  const base = { labor: 'RP Sur', desde: 1, hasta: 2, enviado: '2026-12-22T18:00:00Z', aviso: { canal: 'c', clave: 'k' } };
+  it('lo DIBUJADO se ve 1 minuto; pendientes y no dibujados se quedan', () => {
+    const ok: EnvioCAD = { ...base, id: 'a', resultado: { estado: 'OK' }, recibido: '2026-12-22T18:01:00Z' };
+    const no: EnvioCAD = { ...base, id: 'b', resultado: { estado: 'NO_DIBUJADO' }, recibido: '2026-12-22T18:01:00Z' };
+    const esp: EnvioCAD = { ...base, id: 'c' };
+    expect(visibles([ok, no, esp], Date.parse('2026-12-22T18:01:30Z')).map(e => e.id)).toEqual(['a', 'b', 'c']);
+    expect(visibles([ok, no, esp], Date.parse('2026-12-22T18:02:30Z')).map(e => e.id)).toEqual(['b', 'c']);
+  });
+  it('reenvío = otro id y otra clave, mismo mapeo', () => {
+    const p = { id: 'cadx', aviso: nuevoAviso(), mapeo: { labor: 'RP Sur' } };
+    const q = pedidoReenvio(p);
+    expect(q.id).not.toBe(p.id); expect(q.aviso.clave).not.toBe(p.aviso.clave); expect(q.mapeo).toEqual(p.mapeo);
   });
 });

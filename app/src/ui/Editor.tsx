@@ -887,7 +887,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       const falta = cad.faltaCAD(r); if (falta) { setMsgE(falta); return; }
       const ped = cad.pedidoCAD(r), extra = { tipo: 'cad', cad: ped };
       const { anotarEnvioCAD } = await import('../export/cadResultado');
-      const anotar = () => { anotarEnvioCAD({ id: ped.id, labor: ped.mapeo.labor, desde: ped.mapeo.desde, hasta: ped.mapeo.hasta, enviado: new Date().toISOString(), aviso: ped.aviso }); setTicCAD(t => t + 1); };
+      const anotar = () => { anotarEnvioCAD({ id: ped.id, labor: ped.mapeo.labor, desde: ped.mapeo.desde, hasta: ped.mapeo.hasta, enviado: new Date().toISOString(), aviso: ped.aviso, pedido: ped }); setTicCAD(t => t + 1); };
       const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `CAD ${nombreLabor(r)}`;
       const guardar = async (por: string) => { await od.encolar(carpeta, titulo, [], extra); anotar(); setMsgE(`📥 Guardado en el celular (${por}). Se enviará al CAD apenas haya señal.`); };
       if (typeof navigator !== 'undefined' && navigator.onLine === false) { await guardar('sin conexión'); return; }
@@ -897,6 +897,22 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       anotar();
       setMsgE('✅ ENVIADO al CAD. En 1 a 3 minutos el resultado sale aquí abajo (y en Teams): DIBUJADO, "AÚN NO DIBUJADA POR TOPOGRAFÍA" o el error. Si Topografía da otro avance, se corrige solo en la base.');
     } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO al CAD: ${(e as Error).message} Vuelva a tocar ENVIAR MAPEO AL CAD.`); }
+  };
+  /** 🔁 Volver a enviar un envío al CAD que no se dibujó (mismo pedido, otro id y otra clave; reemplaza al anterior en la lista). */
+  const reenviarCAD = async (e: import('../export/cadResultado').EnvioCAD) => {
+    if (!e.pedido) { await enviarCAD(); return; }          // envíos antiguos sin pedido guardado: se rearma con este mapeo
+    if (!listas.flujoUrl) { setMsgE('Para enviar al CAD hace falta la dirección del envío (Power Automate) en ⚙️.'); return; }
+    try {
+      const od = await import('../export/onedrive'), { anotarEnvioCAD, pedidoReenvio } = await import('../export/cadResultado');
+      const ped = pedidoReenvio(e.pedido as import('../export/cad').PedidoCAD), extra = { tipo: 'cad', cad: ped };
+      const carpeta = listas.carpetaOneDrive?.trim() || od.CARPETA_DEFECTO, titulo = `CAD ${e.labor}`;
+      const anotar = () => { anotarEnvioCAD({ id: ped.id, labor: e.labor, desde: e.desde, hasta: e.hasta, enviado: new Date().toISOString(), aviso: ped.aviso, pedido: ped }, e.id); setTicCAD(t => t + 1); };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { await od.encolar(carpeta, titulo, [], extra); anotar(); setMsgE('📥 Guardado en el celular (sin conexión). Se reenviará al CAD apenas haya señal.'); return; }
+      try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
+      catch (x) { if (/sin conexión/i.test((x as Error).message)) { await od.encolar(carpeta, titulo, [], extra); anotar(); setMsgE('📥 Guardado en el celular (se cortó la señal). Se reenviará al CAD apenas haya señal.'); return; } throw x; }
+      anotar();
+      setMsgE(`✅ REENVIADO al CAD: ${e.labor}. En 1 a 3 minutos el resultado sale aquí abajo.`);
+    } catch (x) { setMsgE(`❌ FALLÓ EL REENVÍO al CAD: ${(x as Error).message}`); }
   };
   /** Aviso "¿no será…?" cuando la labor escrita no es conocida pero se parece a una (el usuario decide). */
   const [dudaLabor, setDudaLabor] = useState<{ escrito: string; sugerida: string } | null>(null);
@@ -1015,7 +1031,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       </div>}
       <p className="tenue">Se guardan con el nombre de la labor y sus PK (ej. RAMPA NORTE FRENTE PK 1130 a 1133.4 FORMATO AESA). Si vuelve a enviar el mismo PK, el nuevo reemplaza al anterior.</p>
       {msgE && <p className={`aviso-envio ${/^✅/.test(msgE) ? 'ok' : /^(❌|⚠️)/.test(msgE) ? 'mal' : /^📥/.test(msgE) ? 'espera' : ''}`} role="status">{msgE}</p>}
-      <ResultadosCAD tic={ticCAD} />
+      <ResultadosCAD tic={ticCAD} reenviar={reenviarCAD} />
       {listoVarios && <button className="btn primario grande" onClick={async () => {
         const x = listoVarios; const res = await entregarVarios(x.archivos, x.carpeta);
         setListoVarios(null); setMsgE(res === 'tocar' ? 'El celular no abrió el menú. Vuelva a tocar Enviar.' : `${res === 'descargado' ? 'Descargados' : 'Enviados'}: ${x.resumen}`);
