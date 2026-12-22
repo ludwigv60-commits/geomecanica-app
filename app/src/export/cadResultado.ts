@@ -5,7 +5,9 @@
 
 export interface AvisoCAD { canal: string; clave: string }
 export interface ResultadoCAD { id?: string; estado: 'OK' | 'NO_DIBUJADO' | 'ERROR'; paso?: string; mensaje?: string; carpeta?: string; pk_topo?: number }
-export interface EnvioCAD { id: string; labor: string; desde: number | null; hasta: number | null; enviado: string; aviso: AvisoCAD; resultado?: ResultadoCAD; recibido?: string }
+export interface EnvioCAD { id: string; labor: string; desde: number | null; hasta: number | null; enviado: string; aviso: AvisoCAD; resultado?: ResultadoCAD; recibido?: string;
+  /** pedido tal como se mandó (sin datos de Topografía): sirve para REENVIAR */
+  pedido?: unknown }
 
 const CLAVE = 'lk-cad-envios';
 const NTFY = 'https://ntfy.sh';
@@ -28,7 +30,20 @@ export function enviosCAD(): EnvioCAD[] {
 }
 const guardar = (l: EnvioCAD[]) => localStorage.setItem(CLAVE, JSON.stringify(l.slice(-30)));
 
-export function anotarEnvioCAD(e: EnvioCAD): void { guardar([...enviosCAD().filter(x => x.id !== e.id), e]); }
+export function anotarEnvioCAD(e: EnvioCAD, reemplaza?: string): void {
+  guardar([...enviosCAD().filter(x => x.id !== e.id && x.id !== reemplaza), e]);
+}
+
+/** Pedido nuevo (otro id y otra clave) para reenviar uno anterior. */
+export function pedidoReenvio<T extends { id: string; aviso: AvisoCAD }>(p: T): T {
+  return { ...p, id: `cad${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, aviso: nuevoAviso() };
+}
+
+/** Pedido del usuario (22-dic): lo DIBUJADO se ve 1 minuto y se quita; quedan los pendientes, los no dibujados y los errores. */
+export const MOSTRAR_OK_MS = 60000;
+export function visibles(l: EnvioCAD[], ahora = Date.now()): EnvioCAD[] {
+  return l.filter(e => e.resultado?.estado !== 'OK' || ahora - Date.parse(e.recibido ?? e.enviado) < MOSTRAR_OK_MS);
+}
 
 export async function descifrar(caja: string, clave: string): Promise<ResultadoCAD> {
   const b = deB64(caja.trim()), k = await crypto.subtle.importKey('raw', deB64(clave), 'AES-GCM', false, ['decrypt']);
