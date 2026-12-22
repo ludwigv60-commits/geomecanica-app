@@ -895,7 +895,7 @@ function Descargas({ r, listas, onEnviar }: { r: Reporte; listas: Listas; onEnvi
       try { await od.enviarACarpeta(listas.flujoUrl, carpeta, titulo, [], undefined, [], extra); }
       catch (e) { if (/sin conexión/i.test((e as Error).message)) { await guardar('se cortó la señal'); return; } throw e; }
       anotar();
-      setMsgE('✅ ENVIADO al CAD. En 5 a 15 minutos el resultado sale aquí abajo (y en Teams): DIBUJADO, "AÚN NO DIBUJADA POR TOPOGRAFÍA" o el error. Si Topografía da otro avance, se corrige solo en la base.');
+      setMsgE('✅ ENVIADO al CAD. En 1 a 3 minutos el resultado sale aquí abajo (y en Teams): DIBUJADO, "AÚN NO DIBUJADA POR TOPOGRAFÍA" o el error. Si Topografía da otro avance, se corrige solo en la base.');
     } catch (e) { setMsgE(`❌ FALLÓ EL ENVÍO al CAD: ${(e as Error).message} Vuelva a tocar ENVIAR MAPEO AL CAD.`); }
   };
   /** Aviso "¿no será…?" cuando la labor escrita no es conocida pero se parece a una (el usuario decide). */

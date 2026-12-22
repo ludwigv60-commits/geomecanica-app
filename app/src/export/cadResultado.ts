@@ -67,7 +67,7 @@ export function textoEnvio(e: EnvioCAD): { icono: string; titulo: string; detall
     const horas = (Date.now() - Date.parse(e.enviado)) / 3600000;
     return horas > 12
       ? { icono: '⚠️', titulo: `${quien}: sin respuesta`, detalle: 'Pasaron más de 12 horas. Revise el aviso en Teams o vuelva a enviar.' }
-      : { icono: '⏳', titulo: `${quien}: dibujando…`, detalle: `Enviado ${new Date(e.enviado).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}. Tarda de 5 a 15 minutos.` };
+      : { icono: '⏳', titulo: `${quien}: dibujando…`, detalle: `Enviado ${new Date(e.enviado).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}. Suele tardar 1 a 3 minutos.` };
   }
   if (r.estado === 'OK') return { icono: '✅', titulo: `${quien}: DIBUJADO EN EL CAD`, detalle: r.mensaje ?? '' };
   if (r.estado === 'NO_DIBUJADO') return { icono: '🟡', titulo: `${quien}: AÚN NO DIBUJADA POR TOPOGRAFÍA`, detalle: r.mensaje ?? '' };
