@@ -30,7 +30,8 @@ export function rutasLev(fecha: string, turno: string): string[] {
 
 export interface PedidoCAD {
   id: string;
-  mapeo: { labor: string; rampa: string | null; desde: number | null; hasta: number | null; fecha: string; turno: string;
+  mapeo: { labor: string; rampa: string | null; esCamara: boolean; pkRampa: number | null;
+    desde: number | null; hasta: number | null; fecha: string; turno: string;
     rmr: number | null; tipo: string | null; estructuras: { tipo: string; dip: number; dd: number }[] };
   levs: string[];
 }
@@ -43,7 +44,9 @@ export function pedidoCAD(r: Reporte): PedidoCAD {
   return {
     id: `cad${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     mapeo: {
-      labor: laborBD(r), rampa: esCamara(r) ? null : rampaDe(r) || null, desde, hasta,
+      // cámara: su PK propio (0+00 en la rampa); la nube la busca en los ejes de Topografía por su nombre,
+      // y si es nueva (Topografía aún no la tiene) arranca en el PK de la rampa del empalme
+      labor: laborBD(r), rampa: rampaDe(r) || null, esCamara: esCamara(r), pkRampa: esCamara(r) ? pk(r.pkRampa ?? '') : null, desde, hasta,
       fecha: r.fecha, turno: /noche/i.test(r.turno) ? 'N' : 'D',
       rmr: c.rmrFinal != null ? Math.round(c.rmrFinal) : null, tipo: c.tipoFinal ?? null,
       estructuras: (r.familias ?? []).filter(f => f.dip != null && f.dipdir != null)
@@ -55,8 +58,8 @@ export function pedidoCAD(r: Reporte): PedidoCAD {
 
 /** Lo que falta para poder dibujar (texto para el usuario) o null si está completo. */
 export function faltaCAD(r: Reporte): string | null {
-  if (esCamara(r)) return 'Por ahora el dibujo automático en el CAD es para Rampa Norte y Rampa Sur; las cámaras vienen después.';
-  if (!rampaDe(r)) return 'Marque si es Rampa Norte o Rampa Sur.';
+  if (!rampaDe(r)) return esCamara(r) ? 'Marque de qué rampa sale la cámara (Norte o Sur).' : 'Marque si es Rampa Norte o Rampa Sur.';
+  if (esCamara(r) && !r.labor?.trim()) return 'Falta el nombre de la cámara (ej. CMC 677 NE).';
   const p = pedidoCAD(r).mapeo;
   if (p.desde == null) return 'Falta el PK "Desde".';
   if (p.hasta == null) return 'Falta el PK "Hasta" o el avance.';
