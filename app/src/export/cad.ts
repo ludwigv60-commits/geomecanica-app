@@ -6,6 +6,7 @@ import { calcular } from '../calc';
 import { esCamara, rampaDe } from '../core/cobertura';
 import { pk } from '../ia/autollenado';
 import { laborBD } from './bdGeo';
+import { nuevoAviso, type AvisoCAD } from './cadResultado';
 
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SETIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
 export const RAIZ_LEV = '/Oficina Tecnica/Control de Proyectos/09 Topografía/TOPOGRAFIA MINA JUSTA/4-LEVANTAMIENTOS CAD';
@@ -34,6 +35,7 @@ export interface PedidoCAD {
     desde: number | null; hasta: number | null; fecha: string; turno: string;
     rmr: number | null; tipo: string | null; estructuras: { tipo: string; dip: number; dd: number }[] };
   levs: string[];
+  aviso: AvisoCAD;   // canal + clave para que el resultado vuelva cifrado a la app
 }
 
 export function pedidoCAD(r: Reporte): PedidoCAD {
@@ -53,6 +55,7 @@ export function pedidoCAD(r: Reporte): PedidoCAD {
         .map(f => ({ tipo: f.abrev, dip: f.dip as number, dd: f.dipdir as number })),
     },
     levs: rutasLev(r.fecha, r.turno),
+    aviso: nuevoAviso(),
   };
 }
 
