@@ -1,4 +1,4 @@
-import{T as N,z as T,A as e}from"./index-D2GznfaS.js";import{HERRAMIENTAS as P,PRINCIPALES as K,dentro as w,infoTipo as S,resumir as U,pkTexto as g,ordenPk as q}from"./centro-BYq4XRDb.js";import{J as V}from"./jszip.min-DfF06lK4.js";import{c as R}from"./xlsxSimple-DIuB1m-r.js";import"./_commonjsHelpers-Cpj98o6Y.js";const M=`/**
+import{T as N,z as T,A as e}from"./index-CgGD4WmH.js";import{HERRAMIENTAS as P,PRINCIPALES as K,dentro as w,infoTipo as S,resumir as U,pkTexto as g,ordenPk as q}from"./centro-BDqVazIY.js";import{J as V}from"./jszip.min-DfF06lK4.js";import{c as R}from"./xlsxSimple-DIuB1m-r.js";import"./_commonjsHelpers-Cpj98o6Y.js";const M=`/**
  * PUENTE LK · APK → GMAIL → CENTRO DE CONTROL LUDWIG JUSTA SUBTERRÁNEA
  * Corre gratis en TU cuenta Google. Cuando el celular tiene internet, el APK envía cada mapeo aquí;
  * este script se lo manda a tu propio Gmail (de ti para ti) y el Centro de Control lo lee y lo carga solo.
